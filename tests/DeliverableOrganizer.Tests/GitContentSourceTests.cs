@@ -65,6 +65,9 @@ public sealed class GitContentSourceTests : IDisposable
     {
         Directory.CreateDirectory(dir);
         Git(dir, "init", "--quiet");
+
+        // git add の時点で改行が変換されないよう、システム設定（core.autocrlf=true の環境がある）より優先させる
+        Git(dir, "config", "core.autocrlf", "false");
         string file = Path.Combine(dir, path);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllBytes(file, content);

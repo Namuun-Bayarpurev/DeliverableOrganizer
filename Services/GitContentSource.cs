@@ -119,8 +119,9 @@ public sealed class GitContentSource(string repository, IContentSource fallback,
         var result = await RunGitAsync(repository, ["remote", "-v"], TimeSpan.FromSeconds(30), ct);
         var matches = Encoding.UTF8.GetString(result.Output)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(line => line.Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries))
-            .Where(parts => parts.Length >= 2 && RemoteMatches(parts[1], pr.Repository))
+            // 1 行は「名前<TAB>URL (fetch)」。URL（ローカルパス）に空白が入ることがあるので TAB で分ける
+            .Select(line => line.Split('\t'))
+            .Where(parts => parts.Length >= 2 && RemoteMatches(WithoutDirection(parts[1]), pr.Repository))
             .Select(parts => parts[0])
             .Distinct()
             .ToList();
@@ -137,6 +138,13 @@ public sealed class GitContentSource(string repository, IContentSource fallback,
         }
 
         return path.EndsWith("/" + repository, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>「URL (fetch)」の末尾の「 (fetch)」「 (push)」を外す。</summary>
+    private static string WithoutDirection(string urlAndDirection)
+    {
+        int i = urlAndDirection.LastIndexOf(" (", StringComparison.Ordinal);
+        return i > 0 ? urlAndDirection[..i] : urlAndDirection;
     }
 
     private static string Short(string sha) => sha.Length > 8 ? sha[..8] : sha;
