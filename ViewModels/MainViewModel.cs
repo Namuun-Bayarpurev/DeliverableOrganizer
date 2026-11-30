@@ -377,6 +377,8 @@ public partial class MainViewModel : ObservableObject
         {
             OutputFolder = OutputFolder.Trim(),
             LocalRepository = string.IsNullOrWhiteSpace(LocalRepository) ? null : LocalRepository.Trim(),
+            SpecPatterns = Tabs.First(t => t.Category == Category.Spec).GetPatterns(),
+            TestPatterns = Tabs.First(t => t.Category == Category.Test).GetPatterns(),
             WritePrInfo = WritePrInfo,
             ExistingFolder = ExistingFolder,
         };
@@ -416,6 +418,7 @@ public partial class MainViewModel : ObservableObject
             }
 
             var codeExporter = new CodeExporter(git ?? api, LogFromAnyThread);
+            var documentExporter = new DocumentExporter(git ?? api, LogFromAnyThread);
 
             foreach (var (tab, url) in jobs)
             {
@@ -430,10 +433,10 @@ public partial class MainViewModel : ObservableObject
                         continue;
                     }
 
-                    if (tab.Category != Category.Source)
+                    if (tab.Category == Category.Test && tab.TestScope == TestScope.All)
                     {
                         warnings++;
-                        Log(LogLevel.Warning, $"[{tab.Name}] PR {pr.PullRequestId}: このタブの出力はまだ実装していないためスキップしました");
+                        Log(LogLevel.Warning, $"[{tab.Name}] PR {pr.PullRequestId}: 「PR 時点の全テスト仕様書」はまだ実装していないためスキップしました（「PR の変更分」を選んでください）");
                         continue;
                     }
 
@@ -445,7 +448,9 @@ public partial class MainViewModel : ObservableObject
 
                     var data = await loader.LoadAsync(pr, ct);
                     Log(LogLevel.Info, $"[{tab.Name}] PR {pr.PullRequestId}: 出力中（変更ファイル {data.Changes.Count} 件）");
-                    var result = await codeExporter.ExportAsync(data, options, ct);
+                    var result = tab.Category == Category.Source
+                        ? await codeExporter.ExportAsync(data, options, ct)
+                        : await documentExporter.ExportAsync(data, tab.Category, options, ct);
                     warnings += result.Warnings;
                     if (result.Skipped)
                     {

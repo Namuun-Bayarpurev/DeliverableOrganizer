@@ -10,6 +10,12 @@ namespace DeliverableOrganizer.Services;
 /// <param name="Skipped">既存フォルダがあったので何もしなかった</param>
 public sealed record ExportResult(string Folder, int Files, int Warnings, bool Skipped);
 
+/// <summary>出力するファイル 1 件。</summary>
+/// <param name="Sha">取得するコミット</param>
+/// <param name="RepoPath">リポジトリ内パス</param>
+/// <param name="SubFolder">PR フォルダ内の出力先（before／after。PR フォルダ直下なら空文字）</param>
+public readonly record struct ExportJob(string Sha, string RepoPath, string SubFolder);
+
 /// <summary>
 /// F1 ソースの整理。<c>&lt;出力先&gt;\コード\Pull Request {id}\before</c>／<c>after</c> に、リポジトリ内のフォルダ構成のまま書き出す。
 /// 修正＝両方、追加＝after のみ、削除＝before のみ、名前変更＝旧パスで before／新パスで after。
@@ -23,10 +29,38 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
     /// <exception cref="AzureDevOpsException">認証エラー（<see cref="AzureDevOpsException.IsAuthError"/>）。処理全体を止めること。</exception>
     /// <exception cref="IOException">PR フォルダを作成・削除できない（ファイルを開いている等）。</exception>
     /// <exception cref="OperationCanceledException">中止された。取得済みのファイルは書き終えてから止まる。</exception>
-    public async Task<ExportResult> ExportAsync(PrData pr, ExportOptions options, CancellationToken ct)
+    public Task<ExportResult> ExportAsync(PrData pr, ExportOptions options, CancellationToken ct)
+    {
+        var jobs = new List<ExportJob>();
+        foreach (var change in pr.Changes)
+        {
+            if (change.ChangeType is ChangeType.Edit or ChangeType.Delete)
+            {
+                jobs.Add(new(pr.BaseSha, change.Path, "before"));
+            }
+            else if (change.ChangeType == ChangeType.Rename)
+            {
+                jobs.Add(new(pr.BaseSha, change.OriginalPath ?? change.Path, "before"));
+            }
+
+            if (change.ChangeType != ChangeType.Delete)
+            {
+                jobs.Add(new(pr.HeadSha, change.Path, "after"));
+            }
+        }
+
+        return ExportFilesAsync(source, log, pr, options, CategoryFolder, jobs, ct);
+    }
+
+    /// <summary>
+    /// F1〜F3 共通。<c>&lt;出力先&gt;\{categoryFolder}\Pull Request {id}</c> を用意し（C6）、<paramref name="jobs"/> のファイルを取得して書き、
+    /// _PR情報.txt（C4）を書く。1 ファイルの失敗は警告にして続ける。
+    /// </summary>
+    internal static async Task<ExportResult> ExportFilesAsync(
+        IContentSource source, Action<LogLevel, string> log, PrData pr, ExportOptions options, string categoryFolder, IReadOnlyList<ExportJob> jobs, CancellationToken ct)
     {
         int id = pr.Ref.PullRequestId;
-        string prFolder = Path.Combine(options.OutputFolder, CategoryFolder, PrFolderName(options.PrFolderFormat, id));
+        string prFolder = Path.Combine(options.OutputFolder, categoryFolder, PrFolderName(options.PrFolderFormat, id));
 
         // C6 既存フォルダの扱い
         if (Directory.Exists(prFolder))
@@ -44,24 +78,6 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
 
         Directory.CreateDirectory(prFolder);
 
-        var jobs = new List<(string Sha, string RepoPath, string Side)>();
-        foreach (var change in pr.Changes)
-        {
-            if (change.ChangeType is ChangeType.Edit or ChangeType.Delete)
-            {
-                jobs.Add((pr.BaseSha, change.Path, "before"));
-            }
-            else if (change.ChangeType == ChangeType.Rename)
-            {
-                jobs.Add((pr.BaseSha, change.OriginalPath ?? change.Path, "before"));
-            }
-
-            if (change.ChangeType != ChangeType.Delete)
-            {
-                jobs.Add((pr.HeadSha, change.Path, "after"));
-            }
-        }
-
         int files = 0;
         int warnings = 0;
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.MaxParallel), CancellationToken = ct };
@@ -69,7 +85,7 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
         {
             try
             {
-                string dest = ToLocalPath(Path.Combine(prFolder, job.Side), job.RepoPath);
+                string dest = ToLocalPath(Path.Combine(prFolder, job.SubFolder), job.RepoPath);
                 byte[] content = await source.GetAsync(pr.Ref, job.Sha, job.RepoPath, token);
 
                 // 取得できたファイルは中止されても書き終える
@@ -84,7 +100,7 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Interlocked.Increment(ref warnings);
-                log(LogLevel.Warning, $"PR {id}: {job.Side} {job.RepoPath} を出力できませんでした: {ex.Message}");
+                log(LogLevel.Warning, $"PR {id}: {(job.SubFolder.Length == 0 ? "" : job.SubFolder + " ")}{job.RepoPath} を出力できませんでした: {ex.Message}");
             }
         });
 

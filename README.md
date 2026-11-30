@@ -8,8 +8,8 @@ Azure DevOps の Pull Request（PR）の URL を入力するだけで、納品�
 
 ## 現在の状態
 
-**土台・画面、PR 情報の取得（C1）、ソースの整理（F1）を実装済み（2026-11-26 時点）。**
-［確認］は Azure DevOps から PR 情報を取得して PR 一覧に表示する。［実行］は「ソースの整理」タブの PR を `<出力先>\コード\Pull Request {id}\before`／`after` に出力する。仕様書・テストタブ（F2・F3）は未実装で、［実行］では警告を出してスキップする。
+**土台・画面、PR 情報の取得（C1）、ソースの整理（F1）、仕様書の整理（F2）・テスト結果整理（F3）を実装済み（2026-11-30 時点）。**
+［確認］は Azure DevOps から PR 情報を取得して PR 一覧に表示する。［実行］は「ソースの整理」タブの PR を `<出力先>\コード\Pull Request {id}\before`／`after` に、仕様書・テストタブの PR を `<出力先>\仕様書`／`デバッグ\Pull Request {id}` の直下に（修正後の版だけを、対象パターンで絞り込んで）出力する。テストタブの「PR 時点の全テスト仕様書」は未実装で、［実行］では警告を出してスキップする。
 
 ## 起動方法
 
@@ -64,7 +64,9 @@ DeliverableOrganizer/
 │  ├─ PrLoader.cs                PR 情報を PrData にまとめる（C1。同じ PR は 1 回だけ取得）
 │  ├─ ContentSource.cs           ファイル内容の取得（C3。Items API）
 │  ├─ GitContentSource.cs        ローカルリポジトリからの取得（C3。git cat-file、なければ fetch、だめなら API）
-│  ├─ CodeExporter.cs            ソースの整理（F1。before／after、既存フォルダの扱い C6）
+│  ├─ CodeExporter.cs            ソースの整理（F1。before／after）と F1〜F3 共通の出力処理（既存フォルダの扱い C6、_PR情報.txt）
+│  ├─ DocumentExporter.cs        仕様書の整理（F2）・テスト結果整理（F3）。修正後の版を PR フォルダ直下に出力
+│  ├─ PathPattern.cs             対象パターン（⑧）の一致判定
 │  ├─ PrInfoWriter.cs            _PR情報.txt（C4）
 │  └─ OutputFolderValidator.cs   出力先フォルダの確認（書式・ドライブ・書き込み可否。なければ作成）
 └─ tests/
@@ -136,13 +138,17 @@ DeliverableOrganizer/
 ### 4. 出力（F1〜F3、C4、C6）
 - [x] `CodeExporter`（F1）：`コード\Pull Request {id}\before`／`after` に出力
   - 修正＝両方、追加＝after のみ、削除＝before のみ、名前変更＝旧パスで before／新パスで after
-- [ ] `DocumentExporter`（F2・F3）：修正後のファイルを PR フォルダ直下に出力（削除ファイルは出力しない）
+- [x] `DocumentExporter`（F2・F3）：修正後のファイルを PR フォルダ直下に出力（削除ファイルは出力しない。名前変更は新しいパスで出力）
   - 仕様書 → `仕様書\`、テスト → `デバッグ\`
-  - 対象パターン（カンマ区切り、例 `*.xlsx, */テスト仕様書/*`）で絞り込み
+  - 対象パターン（カンマ区切り。空欄なら変更ファイルすべて）で絞り込み。`PathPattern` の規則：
+    - `/` を含まない（`*.xlsx`）→ ファイル名と比べる
+    - `/` で終わる（`/テスト仕様書/`）→ そのフォルダの下にあれば一致
+    - その他の `/` を含むもの（`*/テスト仕様書/*`、`/docs/*.xlsx`）→ パス全体と比べる。`/` で始まらなければどの階層からでもよい
+    - `*` は任意の文字列、`?` は任意の 1 文字。大文字・小文字は区別しない
 - [x] `_PR情報.txt`（C4）：PR の概要、コミット履歴（古い順）と変更一覧。UTF-8（BOM 付き）・CRLF
 - [x] 既存フォルダの扱い（C6）：上書き／削除して再作成／スキップ
 - [x] リポジトリ内のフォルダ構成を維持し、内容はそのまま書き込む（文字コード・改行コードは変換しない）
-- [x] 仮実装の `MainViewModel.RunAsync` を本実装に置き換える（F1 のみ。F2・F3 は `DocumentExporter` を作って呼ぶ）
+- [x] 仮実装の `MainViewModel.RunAsync` を本実装に置き換える（F1〜F3）
 
 ### 5. ログ・設定（C7）
 - [ ] `FileLogger`：画面と同じ内容を `<出力先>\_log\yyyyMMdd_HHmmss.log`（UTF-8）に出力
