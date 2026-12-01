@@ -123,7 +123,7 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RunButtonText))]
-    [NotifyCanExecuteChangedFor(nameof(PreviewCommand), nameof(ConfirmCommand), nameof(OpenOutputCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewCommand), nameof(ConfirmCommand), nameof(OpenOutputCommand), nameof(LoadUrlsFromFileCommand))]
     private bool _isRunning;
 
     public string RunButtonText => IsRunning ? "中止" : "実行";
@@ -185,6 +185,54 @@ public partial class MainViewModel : ObservableObject
             LocalRepository = folder;
         }
     }
+
+    /// <summary>⑤ URL をテキストファイルから読み込み、選択中タブの入力欄に追記する。</summary>
+    [RelayCommand(CanExecute = nameof(CanLoadUrlsFromFile))]
+    private void LoadUrlsFromFile()
+    {
+        if (_dialogs.PickFile("PR の URL を記載したファイルを選択",
+                "テキスト / CSV (*.txt;*.csv;*.tsv)|*.txt;*.csv;*.tsv|すべてのファイル (*.*)|*.*") is not { } path)
+        {
+            return;
+        }
+
+        LoadUrlsFromFile(path);
+    }
+
+    /// <summary>指定ファイルから URL を読み込み、選択中タブに追記する（ドラッグ＆ドロップ・テスト用）。</summary>
+    public void LoadUrlsFromFile(string path)
+    {
+        var tab = SelectedTab;
+        IReadOnlyList<string> urls;
+        try
+        {
+            urls = PrUrlFileReader.ReadUrls(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log(LogLevel.Error, $"[{tab.Name}] ファイルを読み込めませんでした: {ex.Message}");
+            _dialogs.ShowError($"ファイルを読み込めませんでした。\n{ex.Message}");
+            return;
+        }
+
+        var fileName = Path.GetFileName(path);
+        if (urls.Count == 0)
+        {
+            Log(LogLevel.Warning, $"[{tab.Name}] {fileName} に URL が見つかりませんでした");
+            return;
+        }
+
+        // 既存の入力は残して末尾に追記する（重複は GetUrls で除かれる）
+        int before = tab.Count;
+        var existing = tab.UrlText.TrimEnd('\r', '\n', ' ', '\t');
+        tab.UrlText = (existing.Length > 0 ? existing + Environment.NewLine : "")
+            + string.Join(Environment.NewLine, urls);
+
+        int added = tab.Count - before;
+        Log(LogLevel.Info, $"[{tab.Name}] {fileName} から {urls.Count} 件の URL を読み込みました（新規 {added} 件）");
+    }
+
+    private bool CanLoadUrlsFromFile() => !IsRunning;
 
     /// <summary>⑥ 確認。URL 形式チェックと PR 情報取得（C1）。結果を ⑦ PR 一覧に表示する。</summary>
     [RelayCommand(CanExecute = nameof(CanConfirm))]

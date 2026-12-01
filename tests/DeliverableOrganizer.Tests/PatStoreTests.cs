@@ -20,6 +20,8 @@ public class PatStoreTests
     {
         public string? PickFolder(string title, string? initialFolder) => null;
 
+        public string? PickFile(string title, string filter) => null;
+
         public bool ShowPreview(PreviewViewModel viewModel) => false;
 
         public void ShowError(string message) { }

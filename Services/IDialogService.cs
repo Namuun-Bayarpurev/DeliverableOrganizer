@@ -8,6 +8,9 @@ public interface IDialogService
     /// <summary>フォルダ選択ダイアログ。キャンセル時は null。</summary>
     string? PickFolder(string title, string? initialFolder);
 
+    /// <summary>ファイル選択ダイアログ。キャンセル時は null。</summary>
+    string? PickFile(string title, string filter);
+
     /// <summary>プレビュー画面を表示する。[実行] が押されたら true。</summary>
     bool ShowPreview(PreviewViewModel viewModel);
 

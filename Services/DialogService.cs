@@ -22,6 +22,12 @@ public sealed class DialogService : IDialogService
         return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FolderName : null;
     }
 
+    public string? PickFile(string title, string filter)
+    {
+        var dialog = new OpenFileDialog { Title = title, Filter = filter };
+        return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FileName : null;
+    }
+
     public bool ShowPreview(PreviewViewModel viewModel)
     {
         var window = new PreviewWindow

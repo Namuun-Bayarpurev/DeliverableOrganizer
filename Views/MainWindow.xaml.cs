@@ -39,6 +39,30 @@ public partial class MainWindow : Window
         Closing += (_, _) => (DataContext as MainViewModel)?.PersistPat();
     }
 
+    /// <summary>URL 入力欄へのファイルのドラッグを受け付ける（TextBox は既定でファイルを受け付けないため Preview で処理）。</summary>
+    private void UrlBox_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effects = DataContext is MainViewModel { IsRunning: false } ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>URL 入力欄にドロップされたファイルから URL を読み込む。</summary>
+    private void UrlBox_PreviewDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files && DataContext is MainViewModel { IsRunning: false } vm)
+        {
+            foreach (var file in files)
+            {
+                vm.LoadUrlsFromFile(file);
+            }
+
+            e.Handled = true;
+        }
+    }
+
     /// <summary>PasswordBox はバインドできないため、ここで ViewModel に渡す。</summary>
     private void PatBox_PasswordChanged(object sender, RoutedEventArgs e)
     {

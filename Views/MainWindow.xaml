@@ -117,9 +117,17 @@
                                      VerticalContentAlignment="Top"
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                                      FontFamily="Consolas, Yu Gothic UI"
+                                     AllowDrop="True"
+                                     PreviewDragOver="UrlBox_PreviewDragOver" PreviewDragEnter="UrlBox_PreviewDragOver"
+                                     PreviewDrop="UrlBox_PreviewDrop"
                                      Text="{Binding UrlText, UpdateSourceTrigger=PropertyChanged}" />
-                            <Button x:Name="ConfirmButton" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top" Content="確認"
-                                    Command="{Binding DataContext.ConfirmCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top">
+                                <Button x:Name="ConfirmButton" Content="確認"
+                                        Command="{Binding DataContext.ConfirmCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Button x:Name="LoadUrlFileButton" Margin="0,6,0,0" Content="ファイル読込..."
+                                        ToolTip="テキスト / CSV ファイルから PR の URL を読み込んで追記します（ファイルを入力欄へドラッグ＆ドロップしても読み込めます）"
+                                        Command="{Binding DataContext.LoadUrlsFromFileCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </StackPanel>
                         </Grid>
 
                         <!-- ⑦ -->
