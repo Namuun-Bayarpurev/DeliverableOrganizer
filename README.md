@@ -64,12 +64,13 @@ DeliverableOrganizer/
 │  ├─ PrLoader.cs                PR 情報を PrData にまとめる（C1。同じ PR は 1 回だけ取得）
 │  ├─ ContentSource.cs           ファイル内容の取得（C3。Items API）
 │  ├─ GitContentSource.cs        ローカルリポジトリからの取得（C3。git cat-file、なければ fetch、だめなら API）
+│  ├─ LocalRepositoriesContentSource.cs  ローカルリポジトリが複数のとき、PR ごとに使うリポジトリを選ぶ
 │  ├─ CodeExporter.cs            ソースの整理（F1。before／after）と F1〜F3 共通の出力処理（既存フォルダの扱い C6、_PR情報.txt）
 │  ├─ DocumentExporter.cs        仕様書の整理（F2）・テスト結果整理（F3）。修正後の版を PR フォルダ直下に出力
 │  ├─ PathPattern.cs             対象パターン（⑧）の一致判定
 │  ├─ PrInfoWriter.cs            _PR情報.txt（C4）
 │  ├─ OutputFolderValidator.cs   出力先フォルダの確認（書式・ドライブ・書き込み可否。なければ作成）
-│  └─ SettingsStore.cs           画面の設定の保存・復元（settings.json。今は出力先フォルダのみ）
+│  └─ SettingsStore.cs           画面の設定の保存・復元（settings.json。出力先フォルダとローカルリポジトリ）
 └─ tests/
    └─ DeliverableOrganizer.Tests/  xUnit（本体の csproj は tests\ 配下を取り込まない設定にしている）
 ```
@@ -86,7 +87,7 @@ DeliverableOrganizer/
 |----|------|------|
 | 1 | 出力先フォルダ＋［参照］ | 実装済み（フォルダ選択ダイアログ） |
 | 2 | PAT（PasswordBox）＋「保存する」 | 実装済み（Windows 資格情報マネージャーに保存、起動時に復元） |
-| 3 | ローカルリポジトリ＋［参照］ | 実装済み（未入力時はヒント表示） |
+| 3 | ローカルリポジトリ＋［追加］ | 実装済み（1 行に 1 フォルダで複数指定可。［追加...］で選んだフォルダを 1 行追加。PR ごとに、そのリポジトリを指す git リモートがあるフォルダ → コミットを持つフォルダ → API の順に使う。前回の値を復元） |
 | 4 | 機能タブ | 実装済み。タブ名に登録件数を表示（空行・重複は数えない） |
 | 5 | PR URL 入力（複数行） | 実装済み |
 | 6 | ［確認］ | 実装済み（URL 解析と PR 情報取得。認証エラーはその場で中断してダイアログ表示） |
@@ -155,7 +156,8 @@ DeliverableOrganizer/
 - [ ] `FileLogger`：画面と同じ内容を `<出力先>\_log\yyyyMMdd_HHmmss.log`（UTF-8）に出力
 - [ ] 設定の保存（`Services/SettingsStore.cs`）：`%APPDATA%\納品物整理ツール\settings.json` に保存し、次回起動時に復元（PAT は保存しない）
   - [x] OutputFolder：［実行］時（出力先の確認が通った後）と終了時に保存。空欄のときは前回の値を残す
-  - [ ] 残りのキー：LocalRepository, SpecPatterns, TestPatterns, TestScope, WritePrInfo, ExistingFolder, PrFolderFormat, MaxParallel（`AppSettings` に項目を足して `MainViewModel` で復元・保存する）
+  - [x] LocalRepositories：同じタイミングで保存（空欄なら空で保存）
+  - [ ] 残りのキー：SpecPatterns, TestPatterns, TestScope, WritePrInfo, ExistingFolder, PrFolderFormat, MaxParallel（`AppSettings` に項目を足して `MainViewModel` で復元・保存する）
 
 ### 6. エラー処理（設計書 9 章）
 - [x] 1 件の PR や 1 ファイルの失敗で全体を止めず、完了時にエラー件数を報告

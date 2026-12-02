@@ -35,7 +35,8 @@ public sealed class PrData
 public sealed class ExportOptions
 {
     public string OutputFolder { get; init; } = "";
-    public string? LocalRepository { get; init; }
+    /// <summary>ローカルリポジトリ（複数可）。PR ごとに、そのリポジトリを指すリモートがあるものを使う。</summary>
+    public IReadOnlyList<string> LocalRepositories { get; init; } = [];
     public IReadOnlyList<string> SpecPatterns { get; init; } = [];
     public IReadOnlyList<string> TestPatterns { get; init; } = [];
     public TestScope TestScope { get; init; } = TestScope.Changed;

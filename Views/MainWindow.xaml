@@ -59,12 +59,16 @@
                               ToolTip="Windows 資格情報マネージャーに保存し、次回起動時に自動で入力します。オフにすると保存済みの PAT を削除します" />
                 </Grid>
 
-                <TextBlock Grid.Row="2" Text="ローカルリポジトリ" VerticalAlignment="Center" />
+                <!-- ③ 複数指定できるよう 1 行 1 フォルダの複数行入力にする（3 行分見え、それ以上はスクロール） -->
+                <TextBlock Grid.Row="2" Text="ローカルリポジトリ" VerticalAlignment="Top" Margin="0,4,0,0" />
                 <Grid Grid.Row="2" Grid.Column="1" Margin="0,0,8,0">
-                    <TextBox x:Name="LocalRepoBox" Text="{Binding LocalRepository, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Margin="8,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                    <TextBox x:Name="LocalRepoBox" Text="{Binding LocalRepository, UpdateSourceTrigger=PropertyChanged}"
+                             AcceptsReturn="True" TextWrapping="NoWrap" VerticalContentAlignment="Top"
+                             Height="64" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                             ToolTip="1 行に 1 フォルダ。PR ごとに、その PR のリポジトリを指す git リモートがあるフォルダを使います" />
+                    <TextBlock Margin="8,4" VerticalAlignment="Top" IsHitTestVisible="False"
                                Foreground="{StaticResource SubTextBrush}"
-                               Text="（任意）指定すると git から高速に取得">
+                               Text="（任意・1 行に 1 つ、複数可）指定すると git から高速に取得">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -77,7 +81,8 @@
                         </TextBlock.Style>
                     </TextBlock>
                 </Grid>
-                <Button Grid.Row="2" Grid.Column="2" Content="参照..."
+                <Button Grid.Row="2" Grid.Column="2" Content="追加..." VerticalAlignment="Top"
+                        ToolTip="フォルダを選んで 1 行追加します"
                         Command="{Binding BrowseLocalRepositoryCommand}" />
             </Grid>
         </Border>

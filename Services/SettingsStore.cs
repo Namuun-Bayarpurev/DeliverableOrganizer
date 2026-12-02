@@ -10,6 +10,9 @@ public sealed record AppSettings
 {
     /// <summary>前回の出力先フォルダ。</summary>
     public string OutputFolder { get; init; } = "";
+
+    /// <summary>前回のローカルリポジトリ（複数）。</summary>
+    public IReadOnlyList<string> LocalRepositories { get; init; } = [];
 }
 
 /// <summary>画面の設定の保存先。</summary>

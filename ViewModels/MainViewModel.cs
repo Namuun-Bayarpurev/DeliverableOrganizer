@@ -58,12 +58,17 @@ public partial class MainViewModel : ObservableObject
             Log(LogLevel.Warning, $"保存済みの PAT を読み込めませんでした: {ex.Message}");
         }
 
-        // 前回の出力先フォルダを入れておく
+        // 前回の出力先フォルダとローカルリポジトリを入れておく
         try
         {
-            if (_settings?.Load() is { OutputFolder.Length: > 0 } restored)
+            if (_settings?.Load() is { } restored)
             {
-                OutputFolder = restored.OutputFolder;
+                if (restored.OutputFolder.Length > 0)
+                {
+                    OutputFolder = restored.OutputFolder;
+                }
+
+                LocalRepository = string.Join(Environment.NewLine, restored.LocalRepositories ?? []);
             }
         }
         catch (Exception ex)
@@ -73,19 +78,34 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 出力先フォルダを次回起動時のために保存する（［実行］時・終了時）。
-    /// 空欄のときは前回の値を残す。
+    /// 出力先フォルダとローカルリポジトリを次回起動時のために保存する（［実行］時・終了時）。
+    /// 出力先フォルダが空欄のときは前回の値を残す。ローカルリポジトリは空欄ならそのまま空で保存する。
     /// </summary>
     public void PersistSettings()
     {
-        if (_settings is null || string.IsNullOrWhiteSpace(OutputFolder))
+        if (_settings is null)
         {
             return;
         }
 
         try
         {
-            _settings.Save(new AppSettings { OutputFolder = OutputFolder.Trim() });
+            AppSettings previous;
+            try
+            {
+                previous = _settings.Load();
+            }
+            catch (IOException)
+            {
+                // 壊れた設定ファイルは今の値で書き直す
+                previous = new AppSettings();
+            }
+
+            _settings.Save(previous with
+            {
+                OutputFolder = string.IsNullOrWhiteSpace(OutputFolder) ? previous.OutputFolder : OutputFolder.Trim(),
+                LocalRepositories = GetLocalRepositories(),
+            });
         }
         catch (Exception ex)
         {
@@ -128,8 +148,17 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>③ ローカルリポジトリ（1 行に 1 フォルダ）。</summary>
     [ObservableProperty]
     private string _localRepository = "";
+
+    /// <summary>入力されたローカルリポジトリを 1 行 1 件で返す。空行・重複は無視。</summary>
+    public IReadOnlyList<string> GetLocalRepositories() =>
+        LocalRepository.Split('\n')
+            .Select(l => l.Trim().Trim('"'))
+            .Where(l => l.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     // ---- 機能タブ（④〜⑨） ----
 
@@ -217,10 +246,15 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void BrowseLocalRepository()
     {
-        if (_dialogs.PickFolder("ローカルリポジトリを選択", LocalRepository) is { } folder)
+        // 選んだフォルダは行として追加する（既にあれば何もしない）。最後の行のフォルダから選び始める
+        var current = GetLocalRepositories();
+        if (_dialogs.PickFolder("ローカルリポジトリを選択（追加）", current.LastOrDefault()) is not { } folder
+            || current.Contains(folder, StringComparer.OrdinalIgnoreCase))
         {
-            LocalRepository = folder;
+            return;
         }
+
+        LocalRepository = string.Join(Environment.NewLine, current.Append(folder));
     }
 
     /// <summary>⑤ URL をテキストファイルから読み込み、選択中タブの入力欄に追記する。</summary>
@@ -416,7 +450,7 @@ public partial class MainViewModel : ObservableObject
         var options = new ExportOptions
         {
             OutputFolder = OutputFolder.Trim(),
-            LocalRepository = string.IsNullOrWhiteSpace(LocalRepository) ? null : LocalRepository.Trim(),
+            LocalRepositories = GetLocalRepositories(),
             SpecPatterns = Tabs.First(t => t.Category == Category.Spec).GetPatterns(),
             TestPatterns = Tabs.First(t => t.Category == Category.Test).GetPatterns(),
             WritePrInfo = WritePrInfo,
@@ -428,7 +462,7 @@ public partial class MainViewModel : ObservableObject
         var client = new AzureDevOpsClient(Http, CredentialProvider.ResolvePat(Pat));
         var loader = new PrLoader(client);
         IContentSource api = new ApiContentSource(client);
-        GitContentSource? git = null;
+        LocalRepositoriesContentSource? git = null;
 
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
@@ -442,19 +476,25 @@ public partial class MainViewModel : ObservableObject
         var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            // ローカルリポジトリが指定されていれば git から取得し、取れないファイルだけ API で取得する
-            if (options.LocalRepository is { } repo)
+            // ローカルリポジトリが指定されていれば、PR ごとに対応するものから git で取得し、取れないファイルだけ API で取得する
+            var repositories = new List<GitContentSource>();
+            foreach (var repo in options.LocalRepositories)
             {
                 if (await GitContentSource.IsRepositoryAsync(repo))
                 {
-                    git = new GitContentSource(repo, api, LogFromAnyThread);
-                    Log(LogLevel.Info, $"ローカルリポジトリから取得します: {repo}");
+                    repositories.Add(new GitContentSource(repo, api, LogFromAnyThread));
                 }
                 else
                 {
                     warnings++;
-                    Log(LogLevel.Warning, $"ローカルリポジトリが git リポジトリではない（または git が見つからない）ため、API で取得します: {repo}");
+                    Log(LogLevel.Warning, $"ローカルリポジトリが git リポジトリではない（または git が見つからない）ため使いません: {repo}");
                 }
+            }
+
+            if (repositories.Count > 0)
+            {
+                git = new LocalRepositoriesContentSource(repositories, api, LogFromAnyThread);
+                Log(LogLevel.Info, $"ローカルリポジトリ {repositories.Count} 件から取得します");
             }
 
             var codeExporter = new CodeExporter(git ?? api, LogFromAnyThread);

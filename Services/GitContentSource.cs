@@ -110,7 +110,15 @@ public sealed class GitContentSource(string repository, IContentSource fallback,
         return false;
     }
 
-    private async Task<bool> HasCommitAsync(string sha, CancellationToken ct) =>
+    /// <summary>ローカルリポジトリのフォルダ。</summary>
+    public string Folder => repository;
+
+    /// <summary>このリポジトリに PR のリポジトリを指すリモートがあるか（複数のローカルリポジトリから選ぶときに使う）。</summary>
+    /// <exception cref="Win32Exception">git が見つからない。</exception>
+    internal async Task<bool> PointsToAsync(PrRef pr, CancellationToken ct) => await FindRemoteAsync(pr, ct) is not null;
+
+    /// <exception cref="Win32Exception">git が見つからない。</exception>
+    internal async Task<bool> HasCommitAsync(string sha, CancellationToken ct) =>
         (await RunGitAsync(repository, ["cat-file", "-e", $"{sha}^{{commit}}"], TimeSpan.FromSeconds(30), ct)).ExitCode == 0;
 
     /// <summary>PR のリポジトリ（URL の末尾が /{リポジトリ名}）を指すリモート。origin を優先する。</summary>
