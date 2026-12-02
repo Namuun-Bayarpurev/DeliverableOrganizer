@@ -35,8 +35,15 @@ public partial class MainWindow : Window
             }
         };
 
-        // 終了時に、最後に入力した PAT を「保存する」の状態に合わせて保存または削除する
-        Closing += (_, _) => (DataContext as MainViewModel)?.PersistPat();
+        // 終了時に、最後に入力した PAT を「保存する」の状態に合わせて保存または削除し、出力先フォルダを覚えておく
+        Closing += (_, _) =>
+        {
+            if (DataContext is MainViewModel vm)
+            {
+                vm.PersistPat();
+                vm.PersistSettings();
+            }
+        };
     }
 
     /// <summary>URL 入力欄へのファイルのドラッグを受け付ける（TextBox は既定でファイルを受け付けないため Preview で処理）。</summary>

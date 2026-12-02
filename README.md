@@ -68,7 +68,8 @@ DeliverableOrganizer/
 │  ├─ DocumentExporter.cs        仕様書の整理（F2）・テスト結果整理（F3）。修正後の版を PR フォルダ直下に出力
 │  ├─ PathPattern.cs             対象パターン（⑧）の一致判定
 │  ├─ PrInfoWriter.cs            _PR情報.txt（C4）
-│  └─ OutputFolderValidator.cs   出力先フォルダの確認（書式・ドライブ・書き込み可否。なければ作成）
+│  ├─ OutputFolderValidator.cs   出力先フォルダの確認（書式・ドライブ・書き込み可否。なければ作成）
+│  └─ SettingsStore.cs           画面の設定の保存・復元（settings.json。今は出力先フォルダのみ）
 └─ tests/
    └─ DeliverableOrganizer.Tests/  xUnit（本体の csproj は tests\ 配下を取り込まない設定にしている）
 ```
@@ -152,8 +153,9 @@ DeliverableOrganizer/
 
 ### 5. ログ・設定（C7）
 - [ ] `FileLogger`：画面と同じ内容を `<出力先>\_log\yyyyMMdd_HHmmss.log`（UTF-8）に出力
-- [ ] `SettingsService`：`%APPDATA%\納品物整理ツール\settings.json` に保存し、次回起動時に復元（PAT は保存しない）
-  - キー：OutputFolder, LocalRepository, SpecPatterns, TestPatterns, TestScope, WritePrInfo, ExistingFolder, PrFolderFormat, MaxParallel
+- [ ] 設定の保存（`Services/SettingsStore.cs`）：`%APPDATA%\納品物整理ツール\settings.json` に保存し、次回起動時に復元（PAT は保存しない）
+  - [x] OutputFolder：［実行］時（出力先の確認が通った後）と終了時に保存。空欄のときは前回の値を残す
+  - [ ] 残りのキー：LocalRepository, SpecPatterns, TestPatterns, TestScope, WritePrInfo, ExistingFolder, PrFolderFormat, MaxParallel（`AppSettings` に項目を足して `MainViewModel` で復元・保存する）
 
 ### 6. エラー処理（設計書 9 章）
 - [x] 1 件の PR や 1 ファイルの失敗で全体を止めず、完了時にエラー件数を報告

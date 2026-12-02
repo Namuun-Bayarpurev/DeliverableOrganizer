@@ -20,13 +20,16 @@ public partial class MainViewModel : ObservableObject
 
     private readonly IDialogService _dialogs;
     private readonly IPatStore _patStore;
+    private readonly ISettingsStore? _settings;
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private CancellationTokenSource? _cts;
 
-    public MainViewModel(IDialogService dialogs, IPatStore patStore)
+    /// <param name="settings">画面の設定の保存先。<see langword="null"/> なら復元・保存しない。</param>
+    public MainViewModel(IDialogService dialogs, IPatStore patStore, ISettingsStore? settings = null)
     {
         _dialogs = dialogs;
         _patStore = patStore;
+        _settings = settings;
 
         Tabs =
         [
@@ -53,6 +56,40 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             Log(LogLevel.Warning, $"保存済みの PAT を読み込めませんでした: {ex.Message}");
+        }
+
+        // 前回の出力先フォルダを入れておく
+        try
+        {
+            if (_settings?.Load() is { OutputFolder.Length: > 0 } restored)
+            {
+                OutputFolder = restored.OutputFolder;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Warning, $"前回の設定を読み込めませんでした: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 出力先フォルダを次回起動時のために保存する（［実行］時・終了時）。
+    /// 空欄のときは前回の値を残す。
+    /// </summary>
+    public void PersistSettings()
+    {
+        if (_settings is null || string.IsNullOrWhiteSpace(OutputFolder))
+        {
+            return;
+        }
+
+        try
+        {
+            _settings.Save(new AppSettings { OutputFolder = OutputFolder.Trim() });
+        }
+        catch (Exception ex)
+        {
+            Log(LogLevel.Warning, $"設定を保存できませんでした: {ex.Message}");
         }
     }
 
@@ -372,6 +409,9 @@ public partial class MainViewModel : ObservableObject
         {
             Log(LogLevel.Info, $"出力先フォルダを作成しました: {OutputFolder.Trim()}");
         }
+
+        // 使える出力先だと分かったので、次回起動時のために覚えておく
+        PersistSettings();
 
         var options = new ExportOptions
         {
