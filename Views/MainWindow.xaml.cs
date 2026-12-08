@@ -11,6 +11,14 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        // 作業領域（タスクバーを除いた画面）より大きいと、CenterScreen で上端（タイトルバー）が画面の外に出て動かせなくなるため、収まる大きさにする。
+        // shortcut: プライマリ モニターの作業領域で判定している。別のモニターで開いて切れる人が出たら、開くモニターの作業領域で判定する
+        var workArea = SystemParameters.WorkArea;
+        Height = Math.Min(Height, workArea.Height);
+        Width = Math.Min(Width, workArea.Width);
+        MinWidth = Math.Min(MinWidth, workArea.Width);
+
         ((INotifyCollectionChanged)LogList.Items).CollectionChanged += (_, e) =>
         {
             // 新しいログが追加されたら末尾までスクロールする
