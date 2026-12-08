@@ -11,7 +11,24 @@ public partial class CategoryTabViewModel : ObservableObject
     {
         Category = category;
         Name = name;
+        Search.CheckedChanged += (_, _) => NotifyCountChanged();
     }
+
+    /// <summary>PR の指定方法。true なら条件で検索、false なら URL を貼り付け。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUrlMode))]
+    private bool _isSearchMode;
+
+    public bool IsUrlMode
+    {
+        get => !IsSearchMode;
+        set => IsSearchMode = !value;
+    }
+
+    partial void OnIsSearchModeChanged(bool value) => NotifyCountChanged();
+
+    /// <summary>条件で検索するときの入力と結果。</summary>
+    public PrSearchViewModel Search { get; } = new();
 
     public Category Category { get; }
 
@@ -25,8 +42,10 @@ public partial class CategoryTabViewModel : ObservableObject
 
     /// <summary>⑤ PR URL 入力（1 行 1 URL）。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Count), nameof(Header))]
+    [NotifyPropertyChangedFor(nameof(InputUrlCount))]
     private string _urlText = "";
+
+    partial void OnUrlTextChanged(string value) => NotifyCountChanged();
 
     /// <summary>⑧ 対象パターン（カンマ区切り）。</summary>
     [ObservableProperty]
@@ -52,14 +71,26 @@ public partial class CategoryTabViewModel : ObservableObject
     /// <summary>⑦ PR 一覧。</summary>
     public ObservableCollection<PrItemViewModel> PrItems { get; } = [];
 
-    /// <summary>登録件数（空行・重複を除く）。</summary>
+    /// <summary>登録件数。URL モードは入力した URL（空行・重複を除く）、検索モードはチェックした PR の数。</summary>
     public int Count => GetUrls().Count;
+
+    /// <summary>URL 入力欄の件数（空行・重複を除く。モードに関係なく数える）。</summary>
+    public int InputUrlCount => GetInputUrls().Count;
 
     /// <summary>タブ名（件数付き）。</summary>
     public string Header => $"{Name} ({Count})";
 
+    /// <summary>出力対象の PR の URL。URL モードは入力欄、検索モードはチェックした検索結果。</summary>
+    public IReadOnlyList<string> GetUrls() => IsSearchMode ? Search.GetCheckedUrls() : GetInputUrls();
+
+    private void NotifyCountChanged()
+    {
+        OnPropertyChanged(nameof(Count));
+        OnPropertyChanged(nameof(Header));
+    }
+
     /// <summary>入力された URL を 1 行 1 件で返す。空行・重複は無視。</summary>
-    public IReadOnlyList<string> GetUrls() =>
+    public IReadOnlyList<string> GetInputUrls() =>
         UrlText.Split('\n')
             .Select(l => l.Trim())
             .Where(l => l.Length > 0)

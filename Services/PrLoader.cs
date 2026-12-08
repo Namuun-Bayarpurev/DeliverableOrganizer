@@ -44,6 +44,7 @@ public sealed class PrLoader(AzureDevOpsClient client)
         };
     }
 
-    private static string ShortBranchName(string? refName) =>
+    /// <summary>refs/heads/ を除いたブランチ名。</summary>
+    internal static string ShortBranchName(string? refName) =>
         refName is not null && refName.StartsWith("refs/heads/", StringComparison.Ordinal) ? refName["refs/heads/".Length..] : refName ?? "";
 }

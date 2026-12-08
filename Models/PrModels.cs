@@ -56,3 +56,31 @@ public sealed record LogEntry(DateTime Time, LogLevel Level, string Message)
         _ => Message,
     };
 }
+
+/// <summary>PR 検索の結果 1 件（一覧の表示に使う概要。変更ファイルは含まない）。</summary>
+public sealed record PrSummary(
+    PrRef Ref,
+    string Title,
+    string CreatedBy,
+    string CreatedByUniqueName,
+    DateTimeOffset CreationDate,
+    DateTimeOffset? ClosedDate,
+    string SourceBranch,
+    string TargetBranch,
+    string Status);
+
+/// <summary>PR 検索の条件。</summary>
+/// <param name="Organization">組織の URL（例: https://dev.azure.com/Sysmac）</param>
+/// <param name="Author">作成者（表示名またはメールアドレスの一部。空なら全員）</param>
+/// <param name="From">期間の開始日（その日を含む。<see langword="null"/> なら指定なし）</param>
+/// <param name="To">期間の終了日（その日を含む。<see langword="null"/> なら指定なし）</param>
+/// <param name="Repositories">リポジトリ名（空・<see langword="null"/> ならプロジェクト内の全リポジトリ）</param>
+public sealed record PrSearchCriteria(
+    string Organization,
+    string Project,
+    string Author,
+    DateTime? From,
+    DateTime? To,
+    PrTimeBase TimeBase,
+    PrStatusFilter Status,
+    IReadOnlyList<string>? Repositories = null);

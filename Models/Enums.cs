@@ -44,3 +44,25 @@ public enum LogLevel
     Warning,
     Error,
 }
+
+/// <summary>PR 検索の状態（searchCriteria.status）。</summary>
+public enum PrStatusFilter
+{
+    /// <summary>完了（completed）</summary>
+    Completed,
+    /// <summary>アクティブ（active）</summary>
+    Active,
+    /// <summary>破棄（abandoned）</summary>
+    Abandoned,
+    /// <summary>すべて（all）</summary>
+    All,
+}
+
+/// <summary>PR 検索の期間の基準。</summary>
+public enum PrTimeBase
+{
+    /// <summary>作成日</summary>
+    Created,
+    /// <summary>完了日（完了・破棄になった日）</summary>
+    Closed,
+}

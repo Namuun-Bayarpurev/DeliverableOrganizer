@@ -5,15 +5,23 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:DeliverableOrganizer.ViewModels"
         xmlns:m="clr-namespace:DeliverableOrganizer.Models"
+        xmlns:v="clr-namespace:DeliverableOrganizer.Views"
+        xmlns:svc="clr-namespace:DeliverableOrganizer.Services"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="納品物整理ツール"
-        Width="920" Height="860" MinWidth="760" MinHeight="680"
+        Width="960" Height="860" MinWidth="800" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         FontFamily="Yu Gothic UI" FontSize="13">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <!-- アプリ共通の Button の最小幅・高さがカレンダーボタンにも効いて日付が折り返すため、DatePicker の中では既定に戻す -->
+        <Style TargetType="DatePicker">
+            <Style.Resources>
+                <Style TargetType="Button" />
+            </Style.Resources>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="14">
@@ -23,7 +31,7 @@
             <RowDefinition Height="Auto" />  <!-- オプション -->
             <RowDefinition Height="Auto" />  <!-- ボタン -->
             <RowDefinition Height="Auto" />  <!-- 進捗 -->
-            <RowDefinition Height="170" />   <!-- ログ -->
+            <RowDefinition Height="120" />   <!-- ログ（PR 一覧の高さを優先して低めにする） -->
         </Grid.RowDefinitions>
 
         <!-- ①〜③ 共通設定 -->
@@ -104,16 +112,27 @@
                 <DataTemplate DataType="{x:Type vm:CategoryTabViewModel}">
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />  <!-- PR の指定方法 -->
+                            <RowDefinition Height="Auto" />  <!-- URL モード -->
+                            <RowDefinition Height="Auto" />  <!-- 検索モード -->
+                            <RowDefinition Height="Auto" />  <!-- PR 一覧の見出し -->
+                            <RowDefinition Height="*" />     <!-- PR 一覧 -->
+                            <RowDefinition Height="Auto" />  <!-- 対象パターン・出力範囲 -->
                         </Grid.RowDefinitions>
 
-                        <!-- ⑤⑥ -->
-                        <TextBlock Grid.Row="0" Text="PR の URL（1 行に 1 つ）" Margin="0,0,0,4" />
-                        <Grid Grid.Row="1">
+                        <!-- PR の指定方法 -->
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="PR の指定方法:" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <RadioButton x:Name="UrlModeRadio" Content="URL を貼り付け" IsChecked="{Binding IsUrlMode}"
+                                         VerticalAlignment="Center" Margin="0,0,20,0" />
+                            <RadioButton x:Name="SearchModeRadio" Content="条件で検索" IsChecked="{Binding IsSearchMode}"
+                                         VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <!-- ⑤⑥ URL モード -->
+                        <StackPanel Grid.Row="1" Visibility="{Binding IsUrlMode, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="PR の URL（1 行に 1 つ）" Margin="0,0,0,4" />
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -134,10 +153,128 @@
                                         Command="{Binding DataContext.LoadUrlsFromFileCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                             </StackPanel>
                         </Grid>
+                        </StackPanel>
+
+                        <!-- 検索モード（PR 一覧の高さを残すため 3 行にまとめる） -->
+                        <Grid Grid.Row="2" DataContext="{Binding Search}"
+                              Visibility="{Binding DataContext.IsSearchMode, RelativeSource={RelativeSource AncestorType=ContentPresenter}, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="80" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="80" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Text="組織" VerticalAlignment="Center" />
+                            <ComboBox x:Name="OrganizationBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" IsEditable="True"
+                                      ItemsSource="{Binding OrganizationCandidates}"
+                                      Text="{Binding Organization, UpdateSourceTrigger=PropertyChanged}"
+                                      DropDownOpened="OrganizationBox_DropDownOpened"
+                                      ToolTip="組織名（例: Sysmac）または URL（例: https://dev.azure.com/Sysmac）。PR の URL を貼ってもかまいません" />
+
+                            <TextBlock Grid.Row="0" Grid.Column="3" Text="プロジェクト" VerticalAlignment="Center" />
+                            <ComboBox x:Name="ProjectBox" Grid.Row="0" Grid.Column="4" Margin="0,0,0,6" IsEditable="True"
+                                      ItemsSource="{Binding Projects}"
+                                      Text="{Binding Project, UpdateSourceTrigger=PropertyChanged}"
+                                      DropDownOpened="ProjectBox_DropDownOpened" GotKeyboardFocus="ProjectBox_GotKeyboardFocus"
+                                      ToolTip="組織のプロジェクトから選びます（一覧を取得できないときは直接入力）" />
+
+                            <TextBlock Grid.Row="1" Text="リポジトリ" VerticalAlignment="Center" />
+                            <v:MultiSelectBox x:Name="RepositoryBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
+                                              ItemsSource="{Binding RepositoryCandidates}"
+                                              RecentItems="{Binding RecentRepositories}"
+                                              Text="{Binding Repository, UpdateSourceTrigger=PropertyChanged}"
+                                              Separator=", " Delimiters="{x:Static vm:PrSearchViewModel.RepositoryDelimiters}"
+                                              DropDownOpened="RepositoryBox_DropDownOpened" GotKeyboardFocus="RepositoryBox_GotKeyboardFocus"
+                                              ToolTip="空欄ならプロジェクト内の全リポジトリ。▼でチェックして複数選べます。直接入力するときはカンマで区切ります（例: NEX, _Doc）" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="3" Text="作成者" VerticalAlignment="Center" />
+                            <v:MultiSelectBox x:Name="AuthorBox" Grid.Row="1" Grid.Column="4" Margin="0,0,0,6"
+                                              ItemsSource="{Binding AuthorCandidates}"
+                                              RecentItems="{Binding RecentAuthors}"
+                                              Text="{Binding Author, UpdateSourceTrigger=PropertyChanged}"
+                                              Separator="; " Delimiters="{x:Static svc:PrSearch.AuthorDelimiters}"
+                                              DropDownOpened="AuthorBox_DropDownOpened" GotKeyboardFocus="AuthorBox_GotKeyboardFocus"
+                                              ToolTip="空欄なら全員。▼でチェックして複数選べます。直接入力するときはセミコロンで区切ります（表示名・メールアドレスの一部、空白は無視）。候補はプロジェクトの最近の PR の作成者です" />
+
+                            <TextBlock Grid.Row="2" Text="期間" VerticalAlignment="Center" />
+                            <DockPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4">
+                                <Button x:Name="SearchButton" DockPanel.Dock="Right" Margin="8,0,0,0" Content="検索"
+                                        Style="{StaticResource PrimaryButton}" MinWidth="90"
+                                        Command="{Binding DataContext.SearchCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <DatePicker x:Name="FromDatePicker" Width="130" SelectedDate="{Binding From}" SelectedDateFormat="Short"
+                                                ToolTip="開始日（その日を含む）。空欄なら指定なし" />
+                                    <TextBlock Text="～" VerticalAlignment="Center" Margin="6,0" />
+                                    <DatePicker x:Name="ToDatePicker" Width="130" SelectedDate="{Binding To}" SelectedDateFormat="Short"
+                                                ToolTip="終了日（その日を含む）。空欄なら指定なし" />
+                                    <TextBlock Text="基準" VerticalAlignment="Center" Margin="16,0,6,0" />
+                                    <ComboBox x:Name="TimeBaseBox" Width="90" ItemsSource="{Binding TimeBaseOptions}"
+                                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TimeBase}" />
+                                    <TextBlock Text="状態" VerticalAlignment="Center" Margin="16,0,6,0" />
+                                    <ComboBox x:Name="StatusBox" Width="110" ItemsSource="{Binding StatusOptions}"
+                                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Status}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Grid>
 
                         <!-- ⑦ -->
-                        <TextBlock Grid.Row="2" Text="PR 一覧" Margin="0,10,0,4" />
-                        <DataGrid Grid.Row="3" MinHeight="90" ItemsSource="{Binding PrItems}"
+                        <DockPanel Grid.Row="3" Margin="0,10,0,4" LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Left" Text="PR 一覧" VerticalAlignment="Center" />
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                        Visibility="{Binding IsSearchMode, Converter={StaticResource BoolToVisibility}}">
+                                <Button x:Name="CheckAllButton" Content="すべて選択" MinWidth="0" MinHeight="0" Padding="10,2"
+                                        Command="{Binding Search.CheckAllCommand}" />
+                                <Button x:Name="UncheckAllButton" Content="すべて解除" MinWidth="0" MinHeight="0" Padding="10,2" Margin="6,0,0,0"
+                                        Command="{Binding Search.UncheckAllCommand}" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- 検索モードの PR 一覧（チェックした PR を出力する） -->
+                        <DataGrid x:Name="SearchResultGrid" Grid.Row="4" MinHeight="140" ItemsSource="{Binding Search.Results}"
+                                  Visibility="{Binding IsSearchMode, Converter={StaticResource BoolToVisibility}}"
+                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                  HorizontalGridLinesBrush="#E6E6E6" SelectionMode="Single">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Setter Property="ToolTip" Value="{Binding Url}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsError}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="対象" Width="44" CanUserSort="True" SortMemberPath="IsChecked">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="PR 番号" Width="70" Binding="{Binding PullRequestId}" />
+                                <DataGridTextColumn Header="タイトル" Width="*" MinWidth="120" Binding="{Binding Title}" />
+                                <DataGridTextColumn Header="リポジトリ" Width="100" Binding="{Binding Repository}" />
+                                <DataGridTextColumn Header="作成者" Width="110" Binding="{Binding Author}" />
+                                <DataGridTextColumn Header="作成日" Width="85" Binding="{Binding CreatedDateText}" />
+                                <DataGridTextColumn Header="ブランチ" Width="150" Binding="{Binding Branch}" />
+                                <DataGridTextColumn Header="状態" Width="70" Binding="{Binding Status}" />
+                                <DataGridTextColumn Header="変更ファイル" Width="85" Binding="{Binding FileCountText}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <!-- URL モードの PR 一覧（［確認］の結果） -->
+                        <DataGrid Grid.Row="4" MinHeight="90" ItemsSource="{Binding PrItems}"
+                                  Visibility="{Binding IsUrlMode, Converter={StaticResource BoolToVisibility}}"
                                   AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                                   HorizontalGridLinesBrush="#E6E6E6" SelectionMode="Single">
@@ -161,7 +298,7 @@
                         </DataGrid>
 
                         <!-- ⑧⑨ 仕様書／テストタブのみ -->
-                        <Grid Grid.Row="4" Margin="0,10,0,0"
+                        <Grid Grid.Row="5" Margin="0,10,0,0"
                               Visibility="{Binding ShowPatterns, Converter={StaticResource BoolToVisibility}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="100" />

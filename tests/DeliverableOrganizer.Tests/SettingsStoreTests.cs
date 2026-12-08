@@ -67,6 +67,59 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void 前回使った検索の値を保存して読み込める()
+    {
+        var store = new JsonSettingsStore(SettingsPath);
+        store.Save(new AppSettings
+        {
+            RecentProjects = ["SDD_Projects"],
+            RecentAuthors = ["山田 太郎", "Yamada, Jiro"],
+            RecentRepositories = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["https://dev.azure.com/sysmac/sdd_projects"] = ["NEX", "_Doc"],
+            },
+        });
+
+        var loaded = new JsonSettingsStore(SettingsPath).Load();
+
+        Assert.Equal(["SDD_Projects"], loaded.RecentProjects);
+        Assert.Equal(["山田 太郎", "Yamada, Jiro"], loaded.RecentAuthors);
+        Assert.Equal(["NEX", "_Doc"], loaded.RecentRepositories["https://dev.azure.com/sysmac/sdd_projects"]);
+    }
+
+    [Fact]
+    public void 前回使った値は起動時に検索欄へ渡す()
+    {
+        var settings = new MemorySettings(new AppSettings
+        {
+            SearchOrganization = "https://dev.azure.com/Sysmac",
+            SearchProject = "SDD_Projects",
+            RecentProjects = ["SDD_Projects", "Other"],
+            RecentAuthors = ["山田 太郎"],
+            RecentRepositories = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["https://dev.azure.com/sysmac/sdd_projects"] = ["NEX", "_Doc"],
+            },
+        });
+
+        var vm = new MainViewModel(new NullDialogs(), new NoPat(), settings);
+        var search = vm.Tabs[0].Search;
+
+        Assert.Equal(["SDD_Projects", "Other"], search.Projects);
+        Assert.Equal(["山田 太郎"], search.RecentAuthors);
+        Assert.Equal(["NEX", "_Doc"], search.RecentRepositories);
+
+        // 別のプロジェクトにすると、そのプロジェクトの履歴（なし）になる
+        search.Project = "Other";
+        Assert.Empty(search.RecentRepositories);
+
+        // 終了時の保存で履歴は消えない
+        vm.PersistSettings();
+        Assert.Equal(["SDD_Projects", "Other"], settings.Saved!.RecentProjects);
+        Assert.Equal(["NEX", "_Doc"], settings.Saved.RecentRepositories["https://dev.azure.com/sysmac/sdd_projects"]);
+    }
+
+    [Fact]
     public void 壊れたファイルはIOExceptionにする()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);

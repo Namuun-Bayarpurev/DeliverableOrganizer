@@ -14,6 +14,25 @@ public partial class PrItemViewModel : ObservableObject
     [ObservableProperty]
     private string _title = "";
 
+    /// <summary>リポジトリ（検索結果のみ）。</summary>
+    [ObservableProperty]
+    private string _repository = "";
+
+    /// <summary>作成者（検索結果のみ）。</summary>
+    [ObservableProperty]
+    private string _author = "";
+
+    /// <summary>作成日（検索結果のみ）。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreatedDateText))]
+    private DateTimeOffset? _createdDate;
+
+    public string CreatedDateText => CreatedDate is { } d ? d.ToLocalTime().ToString("yyyy/MM/dd") : "";
+
+    /// <summary>出力対象にするか（検索結果のチェック）。</summary>
+    [ObservableProperty]
+    private bool _isChecked;
+
     [ObservableProperty]
     private string _branch = "";
 

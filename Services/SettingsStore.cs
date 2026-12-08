@@ -13,6 +13,28 @@ public sealed record AppSettings
 
     /// <summary>前回のローカルリポジトリ（複数）。</summary>
     public IReadOnlyList<string> LocalRepositories { get; init; } = [];
+
+    /// <summary>前回の PR 検索の組織。</summary>
+    public string SearchOrganization { get; init; } = "";
+
+    /// <summary>前回の PR 検索のプロジェクト。</summary>
+    public string SearchProject { get; init; } = "";
+
+    /// <summary>前回の PR 検索の作成者。</summary>
+    public string SearchAuthor { get; init; } = "";
+
+    /// <summary>前回の PR 検索のリポジトリ（カンマ区切り）。</summary>
+    public string SearchRepository { get; init; } = "";
+
+    /// <summary>検索に使ったプロジェクト（新しい順）。候補の一番上に出す。</summary>
+    public IReadOnlyList<string> RecentProjects { get; init; } = [];
+
+    /// <summary>検索に使った作成者（新しい順）。</summary>
+    public IReadOnlyList<string> RecentAuthors { get; init; } = [];
+
+    /// <summary>検索に使ったリポジトリ（「組織の URL/プロジェクト」ごと、新しい順）。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> RecentRepositories { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>();
 }
 
 /// <summary>画面の設定の保存先。</summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -25,6 +26,7 @@ public sealed class AzureDevOpsClient
     private const int MaxAttempts = 3;
     private const int ChangesPageSize = 2000;
     private const int CommitsPageSize = 500;
+    private const int SearchPageSize = 500;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -105,6 +107,121 @@ public sealed class AzureDevOpsClient
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
+    /// <summary>組織のプロジェクト名（名前順）。</summary>
+    /// <param name="organization">組織の URL（例: https://dev.azure.com/Sysmac）</param>
+    internal async Task<IReadOnlyList<string>> GetProjectsAsync(string organization, CancellationToken ct)
+    {
+        var names = new List<string>();
+        string? token = null;
+        do
+        {
+            string url = $"{organization}/_apis/projects?$top={SearchPageSize}&stateFilter=wellFormed"
+                + (token is null ? "" : "&continuationToken=" + Uri.EscapeDataString(token))
+                + $"&api-version={ApiVersion}";
+            using var response = await SendAsync(url, ct);
+            var page = await ReadJsonAsync<ListDto<ProjectDto>>(response, ct);
+            names.AddRange((page.Value ?? []).Select(p => p.Name).OfType<string>());
+
+            // 続きがあれば継続トークンがヘッダーで返る
+            token = response.Headers.TryGetValues("x-ms-continuationtoken", out var values) ? values.FirstOrDefault() : null;
+        }
+        while (!string.IsNullOrEmpty(token));
+
+        return names.Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <summary>プロジェクトのリポジトリ名（名前順。無効にされたリポジトリは除く）。</summary>
+    internal async Task<IReadOnlyList<string>> GetRepositoriesAsync(string organization, string project, CancellationToken ct)
+    {
+        var page = await GetJsonAsync<ListDto<RepositoryListDto>>(
+            $"{organization}/{Uri.EscapeDataString(project)}/_apis/git/repositories?api-version={ApiVersion}", ct);
+        return (page.Value ?? [])
+            .Where(r => !r.IsDisabled)
+            .Select(r => r.Name)
+            .OfType<string>()
+            .Order(StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>PR を状態・期間で検索する（API の並びのまま）。</summary>
+    /// <param name="minTime">期間の開始（含む）。<see langword="null"/> なら指定なし</param>
+    /// <param name="maxTime">期間の終了（含まない）。<see langword="null"/> なら指定なし</param>
+    /// <param name="maxResults">取得する上限件数</param>
+    /// <param name="repository">リポジトリ名。<see langword="null"/> ならプロジェクト内の全リポジトリ</param>
+    internal async Task<IReadOnlyList<PrSummary>> SearchPullRequestsAsync(
+        string organization, string project, PrStatusFilter status, PrTimeBase timeBase,
+        DateTimeOffset? minTime, DateTimeOffset? maxTime, int maxResults, CancellationToken ct, string? repository = null)
+    {
+        // リポジトリを指定したときはリポジトリの API（名前で指定できる）、なければプロジェクトの API
+        string endpoint = $"{organization}/{Uri.EscapeDataString(project)}/_apis/git/"
+            + (repository is null ? "pullrequests" : $"repositories/{Uri.EscapeDataString(repository)}/pullrequests");
+        string query = "searchCriteria.status=" + status switch
+        {
+            PrStatusFilter.Active => "active",
+            PrStatusFilter.Abandoned => "abandoned",
+            PrStatusFilter.All => "all",
+            _ => "completed",
+        };
+        if (minTime is not null || maxTime is not null)
+        {
+            query += "&searchCriteria.queryTimeRangeType=" + (timeBase == PrTimeBase.Closed ? "closed" : "created");
+            if (minTime is { } min)
+            {
+                query += "&searchCriteria.minTime=" + Uri.EscapeDataString(min.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+            }
+
+            if (maxTime is { } max)
+            {
+                query += "&searchCriteria.maxTime=" + Uri.EscapeDataString(max.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+            }
+        }
+
+        var results = new List<PrSummary>();
+        int skip = 0;
+        while (results.Count < maxResults)
+        {
+            int top = Math.Min(SearchPageSize, maxResults - results.Count);
+            string url = $"{endpoint}?{query}&$top={top}&$skip={skip}&api-version={ApiVersion}";
+            var items = (await GetJsonAsync<ListDto<PullRequestListDto>>(url, ct)).Value ?? [];
+            results.AddRange(items.Select(p => ToSummary(organization, project, p)).OfType<PrSummary>());
+
+            // 要求した件数より少なければ最後のページ
+            if (items.Count < top)
+            {
+                break;
+            }
+
+            skip += items.Count;
+        }
+
+        return results;
+    }
+
+    private static PrSummary? ToSummary(string organization, string project, PullRequestListDto pr)
+    {
+        if (pr.PullRequestId <= 0 || pr.Repository?.Name is not { Length: > 0 } repository)
+        {
+            return null;
+        }
+
+        string projectName = pr.Repository.Project?.Name is { Length: > 0 } name ? name : project;
+        string url = $"{organization}/{Uri.EscapeDataString(projectName)}/_git/{Uri.EscapeDataString(repository)}/pullrequest/{pr.PullRequestId}";
+        return new PrSummary(
+            new PrRef(organization, projectName, repository, pr.PullRequestId, url),
+            pr.Title ?? "",
+            pr.CreatedBy?.DisplayName ?? "",
+            pr.CreatedBy?.UniqueName ?? "",
+            pr.CreationDate,
+
+            // 未完了の PR は closedDate がないか 0001-01-01（時差なし）で返る
+            DateTimeOffset.TryParse(pr.ClosedDate, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var closed) && closed.Year > 1
+                ? closed
+                : null,
+            PrLoader.ShortBranchName(pr.SourceRefName),
+            PrLoader.ShortBranchName(pr.TargetRefName),
+            pr.Status ?? "");
+    }
+
     private static ChangeType ToChangeType(string? changeType)
     {
         // "edit, rename" のように組み合わせで返ることがある
@@ -174,6 +291,9 @@ public sealed class AzureDevOpsClient
             string message = status switch
             {
                 HttpStatusCode.NotFound when where.EndsWith("/items", StringComparison.Ordinal) => "ファイルが見つかりません（404）",
+                HttpStatusCode.NotFound when where.EndsWith("/pullrequests", StringComparison.Ordinal) => $"プロジェクトまたはリポジトリが見つかりません（404）: {where}",
+                HttpStatusCode.NotFound when where.EndsWith("/repositories", StringComparison.Ordinal) => $"プロジェクトが見つかりません（404）: {where}",
+                HttpStatusCode.NotFound when where.EndsWith("/projects", StringComparison.Ordinal) => $"組織が見つかりません（404）: {where}",
                 HttpStatusCode.NotFound => $"PR が見つかりません（404）: {where}",
                 HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NonAuthoritativeInformation
                     => $"認証に失敗しました（{(int)status}）。PAT の権限（Code: Read）を確認してください。",
@@ -203,3 +323,15 @@ internal sealed record ItemDto(string? Path, bool IsFolder, string? GitObjectTyp
 internal sealed record CommitDto(string CommitId, AuthorDto? Author, string? Comment);
 
 internal sealed record AuthorDto(string? Name, DateTimeOffset Date);
+
+internal sealed record PullRequestListDto(
+    int PullRequestId, string? Title, string? Status, IdentityDto? CreatedBy, DateTimeOffset CreationDate, string? ClosedDate,
+    string? SourceRefName, string? TargetRefName, RepositoryDto? Repository);
+
+internal sealed record IdentityDto(string? DisplayName, string? UniqueName);
+
+internal sealed record RepositoryDto(string? Name, ProjectDto? Project);
+
+internal sealed record ProjectDto(string? Name);
+
+internal sealed record RepositoryListDto(string? Name, bool IsDisabled);

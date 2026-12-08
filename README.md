@@ -20,6 +20,7 @@ dotnet run --project C:\MOON_WORK\01_Tools\DeliverableOrganizer
 ビルドのみの場合は `dotnet build`。.NET 8 SDK が必要。Visual Studio では `DeliverableOrganizer.sln`（本体とテスト）を開く。
 
 PR 情報の取得には、対象リポジトリの読み取り権限（Code: Read）を持つ PAT が要る。画面の PAT 欄に入れるか、環境変数 `AZDO_PAT` に設定しておく（画面の入力が優先）。
+「条件で検索」のプロジェクト一覧には Project and Team: Read も要る（なくてもプロジェクト名を直接入力すれば検索できる）。
 「保存する」をオンにすると、PAT を Windows 資格情報マネージャー（汎用資格情報 `DeliverableOrganizer:AzureDevOpsPat`）に保存し、次回起動時に PAT 欄へ自動で入る。保存はオンにした時点・［確認］［実行］時・終了時、オフにすると削除。
 
 ## exe の作成
@@ -36,7 +37,7 @@ dotnet publish DeliverableOrganizer.csproj -c Release -r win-x64 --self-containe
 dotnet test tests\DeliverableOrganizer.Tests
 ```
 
-URL 解析、偽の HTTP 応答を使った PR 情報取得（ページング、再試行、認証エラー）、ソース出力（振り分け・既存フォルダ・パス変換）、出力先の確認、PAT 保存の単体テスト。Azure DevOps には接続しない（PAT 保存の 1 件だけ、テスト専用の名前で資格情報マネージャーを読み書きする）。
+URL 解析、偽の HTTP 応答を使った PR 情報取得（ページング、再試行、認証エラー）、PR の条件検索（組織の入力、条件の確認、作成者・期間の絞り込み、検索モードの出力対象）、ソース出力（振り分け・既存フォルダ・パス変換）、出力先の確認、PAT 保存の単体テスト。Azure DevOps には接続しない（PAT 保存の 1 件だけ、テスト専用の名前で資格情報マネージャーを読み書きする）。
 
 ## フォルダ構成
 
@@ -45,11 +46,13 @@ DeliverableOrganizer/
 ├─ App.xaml / App.xaml.cs        起動処理（MainWindow と MainViewModel の生成）
 ├─ Views/
 │  ├─ MainWindow.xaml(.cs)       メイン画面（画面項目 ①〜⑯）
+│  ├─ MultiSelectBox.xaml(.cs)   複数選べる入力欄（▼の一覧でチェック。検索のリポジトリ・作成者）
 │  └─ PreviewWindow.xaml(.cs)    プレビュー画面（出力予定ツリー）
 ├─ ViewModels/
 │  ├─ MainViewModel.cs           共通設定、実行／中止、進捗、ログ
 │  ├─ CategoryTabViewModel.cs    タブごとの URL・パターン・出力範囲・PR 一覧
 │  ├─ PrItemViewModel.cs         PR 一覧の 1 行
+│  ├─ PrSearchViewModel.cs       条件で検索（組織・プロジェクト・作成者・期間・状態と検索結果）
 │  └─ PreviewViewModel.cs        プレビューのツリー（TreeNode）
 ├─ Models/
 │  ├─ Enums.cs                   Category, ExistingFolderMode, TestScope, ChangeType, LogLevel
@@ -58,6 +61,7 @@ DeliverableOrganizer/
 │  ├─ IDialogService.cs          ViewModel から画面操作するための窓口
 │  ├─ DialogService.cs           フォルダ選択、プレビュー表示、エラー表示、エクスプローラー起動
 │  ├─ PrUrlParser.cs             PR URL の解析（C1）
+│  ├─ PrSearch.cs                PR の条件検索（組織の入力の解釈、条件の確認、作成者・期間の絞り込み、変更ファイル数）
 │  ├─ CredentialProvider.cs      PAT の決定（C2。画面 → 環境変数 AZDO_PAT）
 │  ├─ PatStore.cs                PAT の保存・復元（Windows 資格情報マネージャー）
 │  ├─ AzureDevOpsClient.cs       REST API 呼び出し（C1。ページング、再試行 3 回）
@@ -89,7 +93,8 @@ DeliverableOrganizer/
 | 2 | PAT（PasswordBox）＋「保存する」 | 実装済み（Windows 資格情報マネージャーに保存、起動時に復元） |
 | 3 | ローカルリポジトリ＋［追加］ | 実装済み（1 行に 1 フォルダで複数指定可。［追加...］で選んだフォルダを 1 行追加。PR ごとに、そのリポジトリを指す git リモートがあるフォルダ → コミットを持つフォルダ → API の順に使う。前回の値を復元） |
 | 4 | 機能タブ | 実装済み。タブ名に登録件数を表示（空行・重複は数えない） |
-| 5 | PR URL 入力（複数行） | 実装済み |
+| 5 | PR URL 入力（複数行） | 実装済み。「PR の指定方法」で「URL を貼り付け」と「条件で検索」を切り替える（タブごと） |
+| 5' | 条件で検索 | 実装済み。組織（組織名か URL。入力済みの URL と前回の値を候補に出す）・プロジェクト（組織から一覧を取得）・リポジトリ（空欄なら全リポジトリ。候補はプロジェクトのリポジトリ一覧。ローカルリポジトリ欄とは別）・作成者（表示名かメールの部分一致、空白は無視。候補はプロジェクトの最近の PR の作成者）。リポジトリと作成者は▼の一覧でチェックして複数選べる（`Views/MultiSelectBox`）。直接入力するときの区切りはリポジトリがカンマ、作成者がセミコロン（表示名にカンマが入ることがあるため）。検索に使ったプロジェクト・作成者・リポジトリ（リポジトリは組織とプロジェクトごと）は最大 20 件まで覚え、次から候補の一番上に出す（一覧では「前回」と表示）・期間（作成日／完了日、両端の日を含む。既定は先月）・状態（完了／アクティブ／破棄／すべて）で、プロジェクト内の全リポジトリの PR を最大 1000 件検索する。結果はすべてチェック済みで出し、変更ファイル数は後から 4 件ずつ取得する。検索モードのタブは、チェックした PR を［実行］［プレビュー］の対象にする（URL 入力欄は使わない）。組織・プロジェクト・リポジトリ・作成者は次回起動時に復元。検索条件は 3 行にまとめ、ログ欄を低くして PR 一覧の高さを確保している |
 | 6 | ［確認］ | 実装済み（URL 解析と PR 情報取得。認証エラーはその場で中断してダイアログ表示） |
 | 7 | PR 一覧 | 実装済み（PR 番号・タイトル・ブランチ・状態・変更ファイル数、エラー行は赤） |
 | 8 | 対象パターン | 実装済み（仕様書・テストタブのみ表示） |

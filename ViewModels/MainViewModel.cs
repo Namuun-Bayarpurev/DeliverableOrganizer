@@ -24,6 +24,53 @@ public partial class MainViewModel : ObservableObject
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private CancellationTokenSource? _cts;
 
+    /// <summary>前回起動時までに検索した組織（組織の候補に出す）。</summary>
+    private string _savedOrganization = "";
+
+    /// <summary>最後に検索した条件（設定に保存する）。</summary>
+    private PrSearchCriteria? _lastSearch;
+
+    // 検索に使った値の履歴（新しい順）。候補の一番上に出し、設定に保存する
+    private IReadOnlyList<string> _recentProjects = [];
+    private IReadOnlyList<string> _recentAuthors = [];
+    private readonly Dictionary<string, IReadOnlyList<string>> _recentRepositories = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>検索に使ったプロジェクト・作成者・リポジトリを履歴の先頭に足し、全タブに反映する。</summary>
+    private void RememberUsed(PrSearchCriteria criteria)
+    {
+        _recentProjects = PrSearch.AddToHistory(_recentProjects, [criteria.Project]);
+        _recentAuthors = PrSearch.AddToHistory(_recentAuthors, PrSearch.SplitAuthors(criteria.Author));
+        if (criteria.Repositories is { Count: > 0 } repositories)
+        {
+            string key = PrSearch.RepositoryHistoryKey(criteria.Organization, criteria.Project);
+            _recentRepositories[key] = PrSearch.AddToHistory(_recentRepositories.GetValueOrDefault(key), repositories);
+        }
+
+        ApplyHistory();
+    }
+
+    /// <summary>履歴を全タブの検索欄に渡す。プロジェクトは一覧を取得する前から選べるよう候補にも入れる。</summary>
+    private void ApplyHistory()
+    {
+        var repositoryHistory = new Dictionary<string, IReadOnlyList<string>>(_recentRepositories, StringComparer.OrdinalIgnoreCase);
+        foreach (var tab in Tabs)
+        {
+            var search = tab.Search;
+            search.RecentProjects = _recentProjects;
+            search.RecentAuthors = _recentAuthors;
+            search.RepositoryHistory = repositoryHistory;
+            search.SetProjects(PrSearch.RecentFirst(search.Projects, _recentProjects));
+        }
+    }
+
+    // 組織ごとのプロジェクト一覧、組織＋プロジェクトごとの作成者候補。取得中のものも共有し、失敗したら消して次に再取得する
+    private readonly Dictionary<string, Task<IReadOnlyList<string>>> _projectCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Task<IReadOnlyList<string>>> _authorCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Task<IReadOnlyList<string>>> _repositoryCache = new(StringComparer.OrdinalIgnoreCase);
+
+    // 候補の取得失敗は、同じものについて何度もログに出さない
+    private readonly HashSet<string> _reportedCandidateFailures = new(StringComparer.OrdinalIgnoreCase);
+
     /// <param name="settings">画面の設定の保存先。<see langword="null"/> なら復元・保存しない。</param>
     public MainViewModel(IDialogService dialogs, IPatStore patStore, ISettingsStore? settings = null)
     {
@@ -69,6 +116,26 @@ public partial class MainViewModel : ObservableObject
                 }
 
                 LocalRepository = string.Join(Environment.NewLine, restored.LocalRepositories ?? []);
+
+                // 前回の検索条件（組織・プロジェクト・作成者）を全タブに入れておく
+                _savedOrganization = restored.SearchOrganization ?? "";
+                foreach (var tab in Tabs)
+                {
+                    tab.Search.Organization = _savedOrganization;
+                    tab.Search.Project = restored.SearchProject ?? "";
+                    tab.Search.Author = restored.SearchAuthor ?? "";
+                    tab.Search.Repository = restored.SearchRepository ?? "";
+                }
+
+                // 前回使った値（候補の一番上に出す）
+                _recentProjects = restored.RecentProjects ?? [];
+                _recentAuthors = restored.RecentAuthors ?? [];
+                foreach (var (key, list) in restored.RecentRepositories ?? new Dictionary<string, IReadOnlyList<string>>())
+                {
+                    _recentRepositories[key] = list ?? [];
+                }
+
+                ApplyHistory();
             }
         }
         catch (Exception ex)
@@ -101,10 +168,19 @@ public partial class MainViewModel : ObservableObject
                 previous = new AppSettings();
             }
 
+            // 検索条件は最後に検索したときのものを残す（検索していなければ前回の値のまま）
+            var search = _lastSearch;
             _settings.Save(previous with
             {
                 OutputFolder = string.IsNullOrWhiteSpace(OutputFolder) ? previous.OutputFolder : OutputFolder.Trim(),
                 LocalRepositories = GetLocalRepositories(),
+                SearchOrganization = search?.Organization ?? previous.SearchOrganization,
+                SearchProject = search?.Project ?? previous.SearchProject,
+                SearchAuthor = search?.Author ?? previous.SearchAuthor,
+                SearchRepository = search is null ? previous.SearchRepository : string.Join(", ", search.Repositories ?? []),
+                RecentProjects = _recentProjects,
+                RecentAuthors = _recentAuthors,
+                RecentRepositories = new Dictionary<string, IReadOnlyList<string>>(_recentRepositories),
             });
         }
         catch (Exception ex)
@@ -165,7 +241,7 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<CategoryTabViewModel> Tabs { get; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConfirmCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmCommand), nameof(SearchCommand))]
     private CategoryTabViewModel _selectedTab;
 
     public int TotalUrlCount => Tabs.Sum(t => t.Count);
@@ -189,7 +265,7 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RunButtonText))]
-    [NotifyCanExecuteChangedFor(nameof(PreviewCommand), nameof(ConfirmCommand), nameof(OpenOutputCommand), nameof(LoadUrlsFromFileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewCommand), nameof(ConfirmCommand), nameof(OpenOutputCommand), nameof(LoadUrlsFromFileCommand), nameof(SearchCommand))]
     private bool _isRunning;
 
     public string RunButtonText => IsRunning ? "中止" : "実行";
@@ -294,12 +370,12 @@ public partial class MainViewModel : ObservableObject
         }
 
         // 既存の入力は残して末尾に追記する（重複は GetUrls で除かれる）
-        int before = tab.Count;
+        int before = tab.InputUrlCount;
         var existing = tab.UrlText.TrimEnd('\r', '\n', ' ', '\t');
         tab.UrlText = (existing.Length > 0 ? existing + Environment.NewLine : "")
             + string.Join(Environment.NewLine, urls);
 
-        int added = tab.Count - before;
+        int added = tab.InputUrlCount - before;
         Log(LogLevel.Info, $"[{tab.Name}] {fileName} から {urls.Count} 件の URL を読み込みました（新規 {added} 件）");
     }
 
@@ -315,7 +391,7 @@ public partial class MainViewModel : ObservableObject
 
         // 先に全行を出してから順に取得する（形式が不正な行はその場でエラー表示）
         var targets = new List<(PrItemViewModel Item, PrRef Pr)>();
-        foreach (var url in tab.GetUrls())
+        foreach (var url in tab.GetInputUrls())
         {
             var pr = PrUrlParser.TryParse(url);
             var item = new PrItemViewModel
@@ -374,7 +450,226 @@ public partial class MainViewModel : ObservableObject
             $"[{tab.Name}] {tab.PrItems.Count} 件中 {loaded} 件の PR 情報を取得しました（エラー {errors} 件）");
     }
 
-    private bool CanConfirm() => !IsRunning && SelectedTab.Count > 0;
+    private bool CanConfirm() => !IsRunning && !SelectedTab.IsSearchMode && SelectedTab.InputUrlCount > 0;
+
+    // ---- 条件で検索 ----
+
+    private AzureDevOpsClient CreateClient() => new(Http, CredentialProvider.ResolvePat(Pat));
+
+    /// <summary>
+    /// 検索。組織・プロジェクト・作成者・期間・状態で PR を探し、選択中タブの PR 一覧に出す（すべてチェック済み）。
+    /// その後、変更ファイル数を 4 件ずつ並行して取得して埋める。
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanSearch))]
+    private async Task SearchAsync()
+    {
+        PersistPat();
+        var tab = SelectedTab;
+        var search = tab.Search;
+        var criteria = search.ToCriteria();
+        if (PrSearch.Validate(criteria) is { } error)
+        {
+            Log(LogLevel.Warning, $"[{tab.Name}] {error}");
+            _dialogs.ShowError(error);
+            return;
+        }
+
+        string organization = PrSearch.NormalizeOrganization(criteria.Organization)!;
+        Log(LogLevel.Info, $"[{tab.Name}] PR を検索しています（{organization} / {criteria.Project}）...");
+        var client = CreateClient();
+        PrSearchResult result;
+        try
+        {
+            result = await PrSearch.SearchAsync(client, criteria);
+        }
+        catch (AzureDevOpsException ex)
+        {
+            Log(LogLevel.Error, $"[{tab.Name}] 検索できませんでした: {ex.Message}");
+            _dialogs.ShowError(ex.Message);
+            return;
+        }
+
+        // 検索できた条件を次回起動時のために覚えておく（組織は URL の形にそろえる）
+        _lastSearch = criteria with { Organization = organization };
+        search.Organization = organization;
+        RememberUsed(_lastSearch);
+        PersistSettings();
+
+        var items = result.Items.Select(p => new PrItemViewModel
+        {
+            Url = p.Ref.SourceUrl,
+            PullRequestId = p.Ref.PullRequestId,
+            Title = p.Title,
+            Repository = p.Ref.Repository,
+            Author = p.CreatedBy,
+            CreatedDate = p.CreationDate,
+            Branch = $"{p.SourceBranch} → {p.TargetBranch}",
+            Status = PrInfoWriter.StatusText(p.Status),
+            IsChecked = true,
+        }).ToList();
+        search.SetResults(items);
+        search.SetAuthorCandidates(search.AuthorCandidates.Concat(PrSearch.AuthorNames(result.Items))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList());
+
+        Log(items.Count == 0 ? LogLevel.Warning : LogLevel.Info, $"[{tab.Name}] {items.Count} 件の PR が見つかりました");
+        if (result.Truncated)
+        {
+            Log(LogLevel.Warning, $"[{tab.Name}] 取得件数が上限（{PrSearch.MaxResults} 件）に達しました。漏れがないよう期間を狭めて検索してください");
+        }
+
+        await LoadChangeCountsAsync(tab, items, client);
+    }
+
+    private bool CanSearch() => !IsRunning && SelectedTab.IsSearchMode;
+
+    /// <summary>検索結果の変更ファイル数を埋める（同時に 4 件まで）。失敗した PR は警告だけ出す。</summary>
+    private async Task LoadChangeCountsAsync(CategoryTabViewModel tab, IReadOnlyList<PrItemViewModel> items, AzureDevOpsClient client)
+    {
+        using var gate = new SemaphoreSlim(4);
+        await Task.WhenAll(items.Select(async item =>
+        {
+            await gate.WaitAsync();
+            try
+            {
+                if (PrUrlParser.TryParse(item.Url) is { } pr)
+                {
+                    item.FileCount = await PrSearch.GetChangeCountAsync(client, pr);
+                }
+            }
+            catch (AzureDevOpsException ex)
+            {
+                Log(LogLevel.Warning, $"[{tab.Name}] PR {item.PullRequestId}: 変更ファイル数を取得できませんでした: {ex.Message}");
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }));
+    }
+
+    /// <summary>組織の候補（入力済みの URL の組織、各タブの組織、前回の組織）を最新にする。組織のプルダウンを開くときに呼ぶ。</summary>
+    public void RefreshOrganizationCandidates(PrSearchViewModel search)
+    {
+        var organizations = Tabs.SelectMany(t => t.GetInputUrls())
+            .Select(PrUrlParser.TryParse)
+            .OfType<PrRef>()
+            .Select(p => p.BaseUrl)
+            .Concat(Tabs.Select(t => t.Search.Organization).Append(_savedOrganization).Select(PrSearch.NormalizeOrganization).OfType<string>())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        search.SetOrganizationCandidates(organizations);
+    }
+
+    /// <summary>組織のプロジェクト一覧を候補に入れる（組織ごとに 1 回だけ取得）。プロジェクト欄を使うときに呼ぶ。</summary>
+    public Task LoadProjectsAsync(PrSearchViewModel search)
+    {
+        if (PrSearch.NormalizeOrganization(search.Organization) is not { } organization)
+        {
+            return Task.CompletedTask;
+        }
+
+        return LoadCandidatesAsync(
+            _projectCache, organization,
+            () => CreateClient().GetProjectsAsync(organization, CancellationToken.None),
+            projects =>
+            {
+                // 取得中に組織が変わっていたら入れない
+                if (string.Equals(PrSearch.NormalizeOrganization(search.Organization), organization, StringComparison.OrdinalIgnoreCase))
+                {
+                    search.SetProjects(PrSearch.RecentFirst(projects, search.RecentProjects));
+                }
+            },
+            "プロジェクト一覧を取得できませんでした（プロジェクト名は直接入力できます）");
+    }
+
+    /// <summary>プロジェクトのリポジトリを候補に入れる（プロジェクトごとに 1 回だけ取得）。リポジトリ欄を使うときに呼ぶ。</summary>
+    public Task LoadRepositoryCandidatesAsync(PrSearchViewModel search)
+    {
+        if (PrSearch.NormalizeOrganization(search.Organization) is not { } organization || search.Project.Trim() is not { Length: > 0 } project)
+        {
+            return Task.CompletedTask;
+        }
+
+        return LoadCandidatesAsync(
+            _repositoryCache, $"{organization}/{project}",
+            () => PrSearch.GetRepositoryCandidatesAsync(CreateClient(), organization, project),
+            repositories =>
+            {
+                // 取得中に組織・プロジェクトが変わっていたら入れない
+                if (string.Equals(PrSearch.NormalizeOrganization(search.Organization), organization, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(search.Project.Trim(), project, StringComparison.OrdinalIgnoreCase))
+                {
+                    search.SetRepositoryCandidates(repositories);
+                }
+            },
+            "リポジトリの一覧を取得できませんでした（リポジトリ名は直接入力できます）");
+    }
+
+    /// <summary>プロジェクトの最近の PR の作成者を候補に入れる（プロジェクトごとに 1 回だけ取得）。作成者欄を使うときに呼ぶ。</summary>
+    public Task LoadAuthorCandidatesAsync(PrSearchViewModel search)
+    {
+        if (PrSearch.NormalizeOrganization(search.Organization) is not { } organization || search.Project.Trim() is not { Length: > 0 } project)
+        {
+            return Task.CompletedTask;
+        }
+
+        return LoadCandidatesAsync(
+            _authorCache, $"{organization}/{project}",
+            () => PrSearch.GetAuthorCandidatesAsync(CreateClient(), organization, project),
+            authors =>
+            {
+                if (string.Equals(PrSearch.NormalizeOrganization(search.Organization), organization, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(search.Project.Trim(), project, StringComparison.OrdinalIgnoreCase))
+                {
+                    search.SetAuthorCandidates(search.AuthorCandidates.Concat(authors)
+                        .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList());
+                }
+            },
+            "作成者の候補を取得できませんでした（作成者は直接入力できます）");
+    }
+
+    private async Task LoadCandidatesAsync(
+        Dictionary<string, Task<IReadOnlyList<string>>> cache, string key,
+        Func<Task<IReadOnlyList<string>>> fetch, Action<IReadOnlyList<string>> apply, string failureMessage)
+    {
+        if (!cache.TryGetValue(key, out var task))
+        {
+            task = fetch();
+            cache[key] = task;
+        }
+
+        try
+        {
+            apply(await task);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // 次に使うときに取り直す。ログは同じ相手について 1 回だけ
+            cache.Remove(key);
+            if (_reportedCandidateFailures.Add(key))
+            {
+                Log(LogLevel.Warning, $"{failureMessage}: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>検索モードにしたとき、組織が空なら入力済みの URL（なければ前回）の組織を入れる。</summary>
+    private void PrefillOrganization(CategoryTabViewModel tab)
+    {
+        if (tab.Search.Organization.Trim().Length > 0)
+        {
+            return;
+        }
+
+        tab.Search.Organization = Tabs.SelectMany(t => t.GetInputUrls())
+            .Select(PrUrlParser.TryParse)
+            .OfType<PrRef>()
+            .Select(p => p.BaseUrl)
+            .FirstOrDefault()
+            ?? Tabs.Select(t => t.Search.Organization.Trim()).FirstOrDefault(o => o.Length > 0)
+            ?? _savedOrganization;
+    }
 
     /// <summary>⑫ プレビュー。出力予定のフォルダツリーを別画面で表示する。</summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
@@ -632,12 +927,25 @@ public partial class MainViewModel : ObservableObject
 
     private void OnTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CategoryTabViewModel.Count))
+        switch (e.PropertyName)
         {
-            OnPropertyChanged(nameof(TotalUrlCount));
-            RunOrCancelCommand.NotifyCanExecuteChanged();
-            PreviewCommand.NotifyCanExecuteChanged();
-            ConfirmCommand.NotifyCanExecuteChanged();
+            case nameof(CategoryTabViewModel.Count):
+                OnPropertyChanged(nameof(TotalUrlCount));
+                RunOrCancelCommand.NotifyCanExecuteChanged();
+                PreviewCommand.NotifyCanExecuteChanged();
+                break;
+            case nameof(CategoryTabViewModel.InputUrlCount):
+                ConfirmCommand.NotifyCanExecuteChanged();
+                break;
+            case nameof(CategoryTabViewModel.IsSearchMode):
+                if (sender is CategoryTabViewModel { IsSearchMode: true } tab)
+                {
+                    PrefillOrganization(tab);
+                }
+
+                ConfirmCommand.NotifyCanExecuteChanged();
+                SearchCommand.NotifyCanExecuteChanged();
+                break;
         }
     }
 }

@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Threading;
 using DeliverableOrganizer.ViewModels;
 
@@ -76,6 +77,39 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel vm)
         {
             vm.Pat = PatBox.Password;
+        }
+    }
+
+    // 検索モードの候補は、その欄を使うときに取得する（起動時や入力のたびに Azure DevOps へ問い合わせない）
+
+    private void OrganizationBox_DropDownOpened(object? sender, EventArgs e)
+    {
+        if (DataContext is MainViewModel vm && (sender as FrameworkElement)?.DataContext is PrSearchViewModel search)
+        {
+            vm.RefreshOrganizationCandidates(search);
+        }
+    }
+
+    // DataTemplate の中のイベントは名前で結び付けられ、引数の型が完全に一致しないと読み込みに失敗するため、イベントごとに分けている
+
+    private void ProjectBox_DropDownOpened(object? sender, EventArgs e) => LoadCandidates(sender, (vm, s) => vm.LoadProjectsAsync(s));
+
+    private void ProjectBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => LoadCandidates(sender, (vm, s) => vm.LoadProjectsAsync(s));
+
+    private void AuthorBox_DropDownOpened(object sender, RoutedEventArgs e) => LoadCandidates(sender, (vm, s) => vm.LoadAuthorCandidatesAsync(s));
+
+    private void AuthorBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => LoadCandidates(sender, (vm, s) => vm.LoadAuthorCandidatesAsync(s));
+
+    private void RepositoryBox_DropDownOpened(object sender, RoutedEventArgs e) => LoadCandidates(sender, (vm, s) => vm.LoadRepositoryCandidatesAsync(s));
+
+    private void RepositoryBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => LoadCandidates(sender, (vm, s) => vm.LoadRepositoryCandidatesAsync(s));
+
+    /// <summary>候補を取得する。失敗はビューモデルがログに出すので、ここでは待つだけ。</summary>
+    private async void LoadCandidates(object? sender, Func<MainViewModel, PrSearchViewModel, Task> load)
+    {
+        if (DataContext is MainViewModel vm && (sender as FrameworkElement)?.DataContext is PrSearchViewModel search)
+        {
+            await load(vm, search);
         }
     }
 }
