@@ -26,17 +26,18 @@
 
     <!--
       画面が低い（ノート PC・表示倍率 125% 以上など）と全体が収まらないので、そのときだけ画面全体を縦にスクロールする。
-      Grid の高さを表示領域に合わせ、PR 一覧（*）やログは今までどおり自分の中でスクロールさせる。MinHeight を下回ったらスクロールになる
+      Grid の高さを表示領域に合わせ、PR 一覧（*）やログは今までどおり自分の中でスクロールさせる。MinHeight を下回ったらスクロールになる。
+      低いときはまずログを縮め（120 → 60）、それでも PR 一覧が最小の高さ（140）を取れない高さを MinHeight にする（下回ると PR 一覧が見出しだけになっていた）
     -->
     <ScrollViewer x:Name="RootScroll" Padding="14" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <Grid MinHeight="620" Height="{Binding ViewportHeight, ElementName=RootScroll}">
+    <Grid MinHeight="720" Height="{Binding ViewportHeight, ElementName=RootScroll}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />  <!-- 共通設定 -->
-            <RowDefinition Height="*" />     <!-- 機能タブ -->
+            <RowDefinition Height="4*" />    <!-- 機能タブ -->
             <RowDefinition Height="Auto" />  <!-- オプション -->
             <RowDefinition Height="Auto" />  <!-- ボタン -->
             <RowDefinition Height="Auto" />  <!-- 進捗 -->
-            <RowDefinition Height="120" />   <!-- ログ（PR 一覧の高さを優先して低めにする） -->
+            <RowDefinition Height="*" MinHeight="60" MaxHeight="120" /> <!-- ログ（PR 一覧の高さを優先して低めにし、画面が低いときは先に縮める） -->
         </Grid.RowDefinitions>
 
         <!-- ①〜③ 共通設定 -->
