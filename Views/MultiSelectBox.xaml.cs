@@ -68,6 +68,16 @@ public partial class MultiSelectBox : UserControl
         set => SetValue(DelimitersProperty, value);
     }
 
+    /// <summary>空欄のときに入力欄に薄く出す説明。</summary>
+    public static readonly DependencyProperty PlaceholderProperty = DependencyProperty.Register(
+        nameof(Placeholder), typeof(string), typeof(MultiSelectBox), new PropertyMetadata(""));
+
+    public string Placeholder
+    {
+        get => (string)GetValue(PlaceholderProperty);
+        set => SetValue(PlaceholderProperty, value);
+    }
+
     /// <summary>一覧を開いた（候補を取得するきっかけに使う）。</summary>
     public static readonly RoutedEvent DropDownOpenedEvent = EventManager.RegisterRoutedEvent(
         nameof(DropDownOpened), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(MultiSelectBox));

@@ -177,18 +177,51 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Text="組織" VerticalAlignment="Center" />
-                            <ComboBox x:Name="OrganizationBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" IsEditable="True"
-                                      ItemsSource="{Binding OrganizationCandidates}"
-                                      Text="{Binding Organization, UpdateSourceTrigger=PropertyChanged}"
-                                      DropDownOpened="OrganizationBox_DropDownOpened"
-                                      ToolTip="組織名（例: Sysmac）または URL（例: https://dev.azure.com/Sysmac）。PR の URL を貼ってもかまいません" />
+                            <!-- 初めて使うときに何を入れるか分かるよう、空欄のときは例を薄く出す -->
+                            <Grid Grid.Row="0" Grid.Column="1" Margin="0,0,0,6">
+                                <ComboBox x:Name="OrganizationBox" IsEditable="True"
+                                          ItemsSource="{Binding OrganizationCandidates}"
+                                          Text="{Binding Organization, UpdateSourceTrigger=PropertyChanged}"
+                                          DropDownOpened="OrganizationBox_DropDownOpened"
+                                          ToolTip="組織名（例: Sysmac）または URL（例: https://dev.azure.com/Sysmac）。PR の URL を貼ってもかまいません" />
+                                <TextBlock Margin="6,0,24,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                           Foreground="{StaticResource SubTextBrush}"
+                                           Text="組織名（例: Sysmac）または PR の URL">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=OrganizationBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
 
                             <TextBlock Grid.Row="0" Grid.Column="3" Text="プロジェクト" VerticalAlignment="Center" />
-                            <ComboBox x:Name="ProjectBox" Grid.Row="0" Grid.Column="4" Margin="0,0,0,6" IsEditable="True"
-                                      ItemsSource="{Binding Projects}"
-                                      Text="{Binding Project, UpdateSourceTrigger=PropertyChanged}"
-                                      DropDownOpened="ProjectBox_DropDownOpened" GotKeyboardFocus="ProjectBox_GotKeyboardFocus"
-                                      ToolTip="組織のプロジェクトから選びます（一覧を取得できないときは直接入力）" />
+                            <Grid Grid.Row="0" Grid.Column="4" Margin="0,0,0,6">
+                                <ComboBox x:Name="ProjectBox" IsEditable="True"
+                                          ItemsSource="{Binding Projects}"
+                                          Text="{Binding Project, UpdateSourceTrigger=PropertyChanged}"
+                                          DropDownOpened="ProjectBox_DropDownOpened" GotKeyboardFocus="ProjectBox_GotKeyboardFocus"
+                                          ToolTip="組織のプロジェクトから選びます（一覧を取得できないときは直接入力）" />
+                                <TextBlock Margin="6,0,24,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                           Foreground="{StaticResource SubTextBrush}"
+                                           Text="▼で一覧から選ぶか入力（例: SDD_Projects）">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=ProjectBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
 
                             <TextBlock Grid.Row="1" Text="リポジトリ" VerticalAlignment="Center" />
                             <v:MultiSelectBox x:Name="RepositoryBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
@@ -197,6 +230,7 @@
                                               Text="{Binding Repository, UpdateSourceTrigger=PropertyChanged}"
                                               Separator=", " Delimiters="{x:Static vm:PrSearchViewModel.RepositoryDelimiters}"
                                               DropDownOpened="RepositoryBox_DropDownOpened" GotKeyboardFocus="RepositoryBox_GotKeyboardFocus"
+                                              Placeholder="空欄ならすべて（▼で複数選択、例: NEX, NEX_Doc）"
                                               ToolTip="空欄ならプロジェクト内の全リポジトリ。▼でチェックして複数選べます。直接入力するときはカンマで区切ります（例: NEX, _Doc）" />
 
                             <TextBlock Grid.Row="1" Grid.Column="3" Text="作成者" VerticalAlignment="Center" />
@@ -206,6 +240,7 @@
                                               Text="{Binding Author, UpdateSourceTrigger=PropertyChanged}"
                                               Separator="; " Delimiters="{x:Static svc:PrSearch.AuthorDelimiters}"
                                               DropDownOpened="AuthorBox_DropDownOpened" GotKeyboardFocus="AuthorBox_GotKeyboardFocus"
+                                              Placeholder="空欄なら全員（▼で複数選択）"
                                               ToolTip="空欄なら全員。▼でチェックして複数選べます。直接入力するときはセミコロンで区切ります（表示名・メールアドレスの一部、空白は無視）。候補はプロジェクトの最近の PR の作成者です" />
 
                             <TextBlock Grid.Row="2" Text="期間" VerticalAlignment="Center" />
@@ -238,6 +273,10 @@
                                         Command="{Binding Search.CheckAllCommand}" />
                                 <Button x:Name="UncheckAllButton" Content="すべて解除" MinWidth="0" MinHeight="0" Padding="10,2" Margin="6,0,0,0"
                                         Command="{Binding Search.UncheckAllCommand}" />
+                                <!-- 改善⑤ チェックした PR をレビュー議事録リンク集（Excel）に出力する -->
+                                <Button x:Name="ExportReviewLinksButton" Content="リンク集を出力..." MinWidth="0" MinHeight="0" Padding="10,2" Margin="16,0,0,0"
+                                        ToolTip="チェックした PR を「レビュー議事録リンク集.xlsx」の形（GI: / FS: / UTFT: ごとに「Pull Request 番号: タイトル」のリンク）で保存します"
+                                        Command="{Binding DataContext.ExportReviewLinksCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                             </StackPanel>
                         </DockPanel>
 
@@ -273,10 +312,6 @@
                                 <DataGridTextColumn Header="作成日" Width="85" Binding="{Binding CreatedDateText}" />
                                 <DataGridTextColumn Header="ブランチ" Width="150" Binding="{Binding Branch}" />
                                 <DataGridTextColumn Header="状態" Width="70" Binding="{Binding Status}" />
-                                <!-- 改善⑤ チェックした PR をレビュー議事録リンク集（Excel）に出力する -->
-                                <Button x:Name="ExportReviewLinksButton" Content="リンク集を出力..." MinWidth="0" MinHeight="0" Padding="10,2" Margin="16,0,0,0"
-                                        ToolTip="チェックした PR を「レビュー議事録リンク集.xlsx」の形（GI: / FS: / UTFT: ごとに「Pull Request 番号: タイトル」のリンク）で保存します"
-                                        Command="{Binding DataContext.ExportReviewLinksCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <DataGridTextColumn Header="変更ファイル" Width="85" Binding="{Binding FileCountText}" />
                             </DataGrid.Columns>
                         </DataGrid>
