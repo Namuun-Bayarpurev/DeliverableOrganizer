@@ -43,4 +43,15 @@ public sealed class DialogService : IDialogService
 
     public void OpenInExplorer(string folder) =>
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+
+    public string? PickSaveFile(string title, string filter, string fileName, string? initialFolder)
+    {
+        var dialog = new SaveFileDialog { Title = title, Filter = filter, FileName = fileName, OverwritePrompt = true };
+        if (!string.IsNullOrWhiteSpace(initialFolder) && Directory.Exists(initialFolder))
+        {
+            dialog.InitialDirectory = initialFolder;
+        }
+
+        return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FileName : null;
+    }
 }

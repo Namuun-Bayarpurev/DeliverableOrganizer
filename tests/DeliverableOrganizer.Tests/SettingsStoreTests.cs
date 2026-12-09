@@ -41,6 +41,8 @@ public sealed class SettingsStoreTests : IDisposable
 
         public string? PickFile(string title, string filter) => null;
 
+        public string? PickSaveFile(string title, string filter, string fileName, string? initialFolder) => null;
+
         public bool ShowPreview(PreviewViewModel viewModel) => false;
 
         public void ShowError(string message) { }

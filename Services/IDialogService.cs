@@ -17,4 +17,8 @@ public interface IDialogService
     void ShowError(string message);
 
     void OpenInExplorer(string folder);
+
+    /// <summary>保存先を選ぶダイアログ。上書きするときは確認する。キャンセル時は null。</summary>
+    /// <param name="initialFolder">最初に開くフォルダ（なければ既定の場所）</param>
+    string? PickSaveFile(string title, string filter, string fileName, string? initialFolder);
 }

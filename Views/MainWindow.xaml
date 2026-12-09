@@ -273,6 +273,10 @@
                                 <DataGridTextColumn Header="作成日" Width="85" Binding="{Binding CreatedDateText}" />
                                 <DataGridTextColumn Header="ブランチ" Width="150" Binding="{Binding Branch}" />
                                 <DataGridTextColumn Header="状態" Width="70" Binding="{Binding Status}" />
+                                <!-- 改善⑤ チェックした PR をレビュー議事録リンク集（Excel）に出力する -->
+                                <Button x:Name="ExportReviewLinksButton" Content="リンク集を出力..." MinWidth="0" MinHeight="0" Padding="10,2" Margin="16,0,0,0"
+                                        ToolTip="チェックした PR を「レビュー議事録リンク集.xlsx」の形（GI: / FS: / UTFT: ごとに「Pull Request 番号: タイトル」のリンク）で保存します"
+                                        Command="{Binding DataContext.ExportReviewLinksCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <DataGridTextColumn Header="変更ファイル" Width="85" Binding="{Binding FileCountText}" />
                             </DataGrid.Columns>
                         </DataGrid>

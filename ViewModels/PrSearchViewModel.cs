@@ -189,6 +189,10 @@ public partial class PrSearchViewModel : ObservableObject
         CheckedChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>チェックした PR（エラーの行を除く）。</summary>
+    public IReadOnlyList<PrItemViewModel> GetCheckedItems() =>
+        Results.Where(r => r.IsChecked && !r.IsError).ToList();
+
     [RelayCommand]
     private void CheckAll() => SetAllChecked(true);
 

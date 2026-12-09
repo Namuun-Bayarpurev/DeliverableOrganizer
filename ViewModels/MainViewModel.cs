@@ -241,7 +241,7 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<CategoryTabViewModel> Tabs { get; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConfirmCommand), nameof(SearchCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmCommand), nameof(SearchCommand), nameof(ExportReviewLinksCommand))]
     private CategoryTabViewModel _selectedTab;
 
     public int TotalUrlCount => Tabs.Sum(t => t.Count);
@@ -265,7 +265,7 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RunButtonText))]
-    [NotifyCanExecuteChangedFor(nameof(PreviewCommand), nameof(ConfirmCommand), nameof(OpenOutputCommand), nameof(LoadUrlsFromFileCommand), nameof(SearchCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewCommand), nameof(ConfirmCommand), nameof(OpenOutputCommand), nameof(LoadUrlsFromFileCommand), nameof(SearchCommand), nameof(ExportReviewLinksCommand))]
     private bool _isRunning;
 
     public string RunButtonText => IsRunning ? "中止" : "実行";
@@ -546,6 +546,41 @@ public partial class MainViewModel : ObservableObject
             }
         }));
     }
+
+    /// <summary>
+    /// 改善⑤ 選択中タブの検索結果でチェックした PR を「レビュー議事録リンク集.xlsx」の形で書き出す。
+    /// 保存先は毎回ダイアログで選ぶ（最初は出力先フォルダ）。
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanExportReviewLinks))]
+    private void ExportReviewLinks()
+    {
+        var tab = SelectedTab;
+        var links = tab.Search.GetCheckedItems()
+            .Where(i => i.PullRequestId is not null)
+            .Select(i => new ReviewLink(i.PullRequestId!.Value, i.Title, i.Repository, i.Url))
+            .ToList();
+        if (_dialogs.PickSaveFile("レビュー議事録リンク集の保存先", "Excel ブック (*.xlsx)|*.xlsx", ReviewLinkListExporter.DefaultFileName, OutputFolder.Trim()) is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            ReviewLinkListExporter.Save(path, links);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            string message = $"レビュー議事録リンク集を保存できませんでした。Excel で開いている場合は閉じてからやり直してください。\n{path}\n{ex.Message}";
+            Log(LogLevel.Error, $"[{tab.Name}] {message.Replace('\n', ' ')}");
+            _dialogs.ShowError(message);
+            return;
+        }
+
+        string counts = string.Join("、", ReviewLinkListExporter.Group(links).Select(g => $"{g.Heading.TrimEnd(':')} {g.Links.Count} 件"));
+        Log(LogLevel.Info, $"[{tab.Name}] レビュー議事録リンク集を出力しました（{counts}）: {path}");
+    }
+
+    private bool CanExportReviewLinks() => !IsRunning && SelectedTab.IsSearchMode && SelectedTab.Search.GetCheckedItems().Count > 0;
 
     /// <summary>組織の候補（入力済みの URL の組織、各タブの組織、前回の組織）を最新にする。組織のプルダウンを開くときに呼ぶ。</summary>
     public void RefreshOrganizationCandidates(PrSearchViewModel search)
@@ -933,6 +968,7 @@ public partial class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(TotalUrlCount));
                 RunOrCancelCommand.NotifyCanExecuteChanged();
                 PreviewCommand.NotifyCanExecuteChanged();
+                ExportReviewLinksCommand.NotifyCanExecuteChanged();
                 break;
             case nameof(CategoryTabViewModel.InputUrlCount):
                 ConfirmCommand.NotifyCanExecuteChanged();
@@ -945,6 +981,7 @@ public partial class MainViewModel : ObservableObject
 
                 ConfirmCommand.NotifyCanExecuteChanged();
                 SearchCommand.NotifyCanExecuteChanged();
+                ExportReviewLinksCommand.NotifyCanExecuteChanged();
                 break;
         }
     }
