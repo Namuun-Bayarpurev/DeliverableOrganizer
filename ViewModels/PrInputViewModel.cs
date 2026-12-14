@@ -5,7 +5,7 @@ using DeliverableOrganizer.Models;
 namespace DeliverableOrganizer.ViewModels;
 
 /// <summary>
-/// 出力する PR の指定（④〜⑨）。URL・検索・PR 一覧・対象パターン・出力範囲を持つ。
+/// 出力する PR の指定（④〜⑨）。URL・検索・PR 一覧・対象パターンを持つ。
 /// 改善⑦ ソース・仕様書・テストのタブは無くし、PR ごとの分類はリポジトリ名で決める（<see cref="Categories.Of"/>）。
 /// </summary>
 public partial class PrInputViewModel : ObservableObject
@@ -45,23 +45,6 @@ public partial class PrInputViewModel : ObservableObject
     /// <summary>⑧ テスト（_Test のリポジトリ）の対象パターン（カンマ区切り）。</summary>
     [ObservableProperty]
     private string _testPatterns = "";
-
-    /// <summary>⑨ テストの出力範囲。</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsScopeChanged), nameof(IsScopeAll))]
-    private TestScope _testScope = TestScope.Changed;
-
-    public bool IsScopeChanged
-    {
-        get => TestScope == TestScope.Changed;
-        set { if (value) TestScope = TestScope.Changed; }
-    }
-
-    public bool IsScopeAll
-    {
-        get => TestScope == TestScope.All;
-        set { if (value) TestScope = TestScope.All; }
-    }
 
     /// <summary>⑦ PR 一覧（URL モード）。</summary>
     public ObservableCollection<PrItemViewModel> PrItems { get; } = [];

@@ -42,7 +42,6 @@ public sealed class ExportOptions
     public IReadOnlyList<string> LocalRepositories { get; init; } = [];
     public IReadOnlyList<string> SpecPatterns { get; init; } = [];
     public IReadOnlyList<string> TestPatterns { get; init; } = [];
-    public TestScope TestScope { get; init; } = TestScope.Changed;
     public bool WritePrInfo { get; init; } = true;
     public ExistingFolderMode ExistingFolder { get; init; } = ExistingFolderMode.Recreate;
 

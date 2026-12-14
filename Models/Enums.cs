@@ -31,15 +31,6 @@ public enum ExistingFolderMode
     Skip,
 }
 
-/// <summary>F3 の出力範囲。</summary>
-public enum TestScope
-{
-    /// <summary>PR の変更分</summary>
-    Changed,
-    /// <summary>PR 時点の全テスト仕様書</summary>
-    All,
-}
-
 /// <summary>PR 内のファイル変更種別。</summary>
 public enum ChangeType
 {

@@ -9,7 +9,7 @@ Azure DevOps の Pull Request（PR）の URL を入力するだけで、納品�
 ## 現在の状態
 
 **土台・画面、PR 情報の取得（C1）、ソースの整理（F1）、仕様書の整理（F2）・テスト結果整理（F3）を実装済み（2026-11-30 時点）。**
-［確認］は Azure DevOps から PR 情報を取得して PR 一覧に表示する。PR の分類は PR のリポジトリ名で決める（`_Doc` で終わる → 仕様書、`_Test` で終わる → テスト、それ以外 → ソース。改善⑦でタブを廃止）。［実行］はソースの PR を `<出力先>\コード\Pull Request {id}\before`／`after` に、仕様書・テストの PR を `<出力先>\仕様書`／`デバッグ\Pull Request {id}` の直下に（修正後の版だけを、対象パターンで絞り込んで）出力する。テストの「PR 時点の全テスト仕様書」は未実装で、［実行］では警告を出してスキップする。
+［確認］は Azure DevOps から PR 情報を取得して PR 一覧に表示する。PR の分類は PR のリポジトリ名で決める（`_Doc` で終わる → 仕様書、`_Test` で終わる → テスト、それ以外 → ソース。改善⑦でタブを廃止）。［実行］はソースの PR を `<出力先>\コード\Pull Request {id}\before`／`after` に、仕様書・テストの PR を `<出力先>\仕様書`／`デバッグ\Pull Request {id}` の直下に（修正後の版だけを、対象パターンで絞り込んで）出力する。
 
 ## 起動方法
 
@@ -50,12 +50,12 @@ DeliverableOrganizer/
 │  └─ PreviewWindow.xaml(.cs)    プレビュー画面（出力予定ツリー）
 ├─ ViewModels/
 │  ├─ MainViewModel.cs           共通設定、実行／中止、進捗、ログ
-│  ├─ PrInputViewModel.cs        PR の URL・検索・パターン・出力範囲・PR 一覧
+│  ├─ PrInputViewModel.cs        PR の URL・検索・パターン・PR 一覧
 │  ├─ PrItemViewModel.cs         PR 一覧の 1 行
 │  ├─ PrSearchViewModel.cs       条件で検索（組織・プロジェクト・作成者・期間・状態と検索結果）
 │  └─ PreviewViewModel.cs        プレビューのツリー（TreeNode）
 ├─ Models/
-│  ├─ Enums.cs                   Category, ExistingFolderMode, TestScope, ChangeType, LogLevel
+│  ├─ Enums.cs                   Category, ExistingFolderMode, ChangeType, LogLevel
 │  └─ PrModels.cs                PrRef, PrData, FileChange, CommitInfo, ExportOptions, LogEntry
 ├─ Services/
 │  ├─ IDialogService.cs          ViewModel から画面操作するための窓口
@@ -101,7 +101,7 @@ DeliverableOrganizer/
 | 6 | ［確認］ | 実装済み（URL 解析と PR 情報取得。認証エラーはその場で中断してダイアログ表示） |
 | 7 | PR 一覧 | 実装済み（PR 番号・タイトル・ブランチ・状態・変更ファイル数、エラー行は赤） |
 | 8 | 対象パターン | 実装済み（仕様書用・テスト用の 2 つ。_Doc・_Test のリポジトリの PR に使う） |
-| 9 | 出力範囲 | 実装済み（_Test のリポジトリの PR に使う） |
+| 9 | 出力範囲 | 不要のため削除（テストも PR の変更分だけを出力する。「PR 時点の全テスト仕様書」は作らない） |
 | 10 | _PR情報.txt を出力 | 実装済み（既定 ON） |
 | 10' | まとめて出力 | 実装済み。コード・仕様書・デバッグごとにチェックする（既定 OFF）。チェックした分類は PR フォルダに分けず、コードは `コード\before\{リポジトリ}`（修正前）・`コード\after\{リポジトリ}`（修正後）、仕様書・デバッグは `仕様書\{リポジトリ}` に修正後を出す。同じファイルを複数の PR が変更していれば、修正後は最後の PR、修正前は最初の PR のもの（最初の PR で追加したファイルは修正前を出さない。最後の PR で削除・名前変更したファイルは修正後を出さない）。PR の先後は完了日（未完了の PR はその後で、最後のコミット日時の順）。_PR情報.txt は出さない。既存フォルダの扱いは before／after（またはリポジトリのフォルダ）ごとで、PR フォルダは消さない |
 | 11 | 既存フォルダ | 実装済み（上書き／削除して再作成／スキップ、既定は削除して再作成） |
@@ -166,7 +166,7 @@ DeliverableOrganizer/
 - [ ] 設定の保存（`Services/SettingsStore.cs`）：`%APPDATA%\納品物整理ツール\settings.json` に保存し、次回起動時に復元（PAT は保存しない）
   - [x] OutputFolder：［実行］時（出力先の確認が通った後）と終了時に保存。空欄のときは前回の値を残す
   - [x] LocalRepositories：同じタイミングで保存（空欄なら空で保存）
-  - [ ] 残りのキー：SpecPatterns, TestPatterns, TestScope, WritePrInfo, ExistingFolder, PrFolderFormat, MaxParallel（`AppSettings` に項目を足して `MainViewModel` で復元・保存する）
+  - [ ] 残りのキー：SpecPatterns, TestPatterns, WritePrInfo, ExistingFolder, PrFolderFormat, MaxParallel（`AppSettings` に項目を足して `MainViewModel` で復元・保存する）
 
 ### 6. エラー処理（設計書 9 章）
 - [x] 1 件の PR や 1 ファイルの失敗で全体を止めず、完了時にエラー件数を報告
@@ -184,7 +184,6 @@ DeliverableOrganizer/
 - [ ] 配布設定（単一 exe）
 
 ### 確認事項が決まってから実装するもの（設計書 10 章）
-- [ ] F3「PR 時点の全テスト仕様書」（Items API `recursionLevel=Full` または `git ls-tree`）
 - [ ] コミット単位の before／after 出力（`Pull Request XXXX/コミット連番_SHA/before, after`）
 - [ ] 対象パターンの既定値（仕様書・テスト仕様書の置き場所が決まってから）
 
@@ -192,6 +191,5 @@ DeliverableOrganizer/
 
 | 確認事項 | 仮の動き |
 |----------|----------|
-| F3 の出力範囲 | 既定は「PR の変更分」 |
 | 既存フォルダがある場合の既定動作 | 「削除して再作成」 |
 | 配布形態 | .NET 8 ランタイムが入っている前提で作成 |

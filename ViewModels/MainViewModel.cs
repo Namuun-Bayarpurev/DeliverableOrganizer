@@ -788,7 +788,6 @@ public partial class MainViewModel : ObservableObject
             LocalRepositories = GetLocalRepositories(),
             SpecPatterns = PrInputViewModel.SplitPatterns(Input.SpecPatterns),
             TestPatterns = PrInputViewModel.SplitPatterns(Input.TestPatterns),
-            TestScope = Input.TestScope,
             WritePrInfo = WritePrInfo,
             ExistingFolder = ExistingFolder,
             CombinedCategories = GetCombinedCategories(),
@@ -859,13 +858,6 @@ public partial class MainViewModel : ObservableObject
 
                     var category = Categories.Of(pr.Repository);
                     tag = $"[{CategoryFolderName(category)}] ";
-                    if (category == Category.Test && options.TestScope == TestScope.All)
-                    {
-                        warnings++;
-                        Log(LogLevel.Warning, $"{tag}PR {pr.PullRequestId}: 「PR 時点の全テスト仕様書」はまだ実装していないためスキップしました（「PR の変更分」を選んでください）");
-                        continue;
-                    }
-
                     // 書き方の違う同じ PR の URL は 1 回だけ出力する
                     if (!done.Add($"{pr.BaseUrl}/{pr.Project}/{pr.Repository}/{pr.PullRequestId}"))
                     {

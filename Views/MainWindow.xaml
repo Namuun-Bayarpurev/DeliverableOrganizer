@@ -113,7 +113,7 @@
                             <RowDefinition Height="Auto" />  <!-- 検索モード -->
                             <RowDefinition Height="Auto" />  <!-- PR 一覧の見出し -->
                             <RowDefinition Height="*" />     <!-- PR 一覧 -->
-                            <RowDefinition Height="Auto" />  <!-- 対象パターン・出力範囲 -->
+                            <RowDefinition Height="Auto" />  <!-- 対象パターン -->
                         </Grid.RowDefinitions>
 
                         <!-- PR の指定方法 -->
@@ -335,7 +335,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <!-- ⑧⑨ 仕様書（_Doc）・テスト（_Test）のリポジトリの PR に使う -->
+                        <!-- ⑧ 仕様書（_Doc）・テスト（_Test）のリポジトリの PR に使う -->
                         <Grid Grid.Row="5" Margin="0,10,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -344,21 +344,12 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
                             <TextBlock Text="仕様書の対象パターン" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <TextBox x:Name="SpecPatternsBox" Grid.Column="1" Text="{Binding SpecPatterns, UpdateSourceTrigger=PropertyChanged}"
                                      ToolTip="_Doc のリポジトリの PR に使います。カンマ区切り（例: *.xlsx, */仕様書/*）。空欄＝全変更ファイル" />
                             <TextBlock Grid.Column="3" Text="テストの対象パターン" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <TextBox x:Name="TestPatternsBox" Grid.Column="4" Text="{Binding TestPatterns, UpdateSourceTrigger=PropertyChanged}"
                                      ToolTip="_Test のリポジトリの PR に使います。カンマ区切り（例: *.xlsx, */テスト仕様書/*）。空欄＝全変更ファイル" />
-                            <TextBlock Grid.Row="1" Margin="0,8,8,0" Text="テストの出力範囲" VerticalAlignment="Center" />
-                            <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,8,0,0" Orientation="Horizontal">
-                                <RadioButton Content="PR の変更分" IsChecked="{Binding IsScopeChanged}" Margin="0,0,20,0" />
-                                <RadioButton Content="PR 時点の全テスト仕様書" IsChecked="{Binding IsScopeAll}" />
-                            </StackPanel>
                         </Grid>
                     </Grid>
         </Border>
