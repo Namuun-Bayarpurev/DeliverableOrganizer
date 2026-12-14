@@ -4,13 +4,14 @@ using DeliverableOrganizer.Models;
 
 namespace DeliverableOrganizer.ViewModels;
 
-/// <summary>機能タブ（④）1 つ分。URL・対象パターン・出力範囲・PR 一覧を持つ。</summary>
-public partial class CategoryTabViewModel : ObservableObject
+/// <summary>
+/// 出力する PR の指定（④〜⑨）。URL・検索・PR 一覧・対象パターン・出力範囲を持つ。
+/// 改善⑦ ソース・仕様書・テストのタブは無くし、PR ごとの分類はリポジトリ名で決める（<see cref="Categories.Of"/>）。
+/// </summary>
+public partial class PrInputViewModel : ObservableObject
 {
-    public CategoryTabViewModel(Category category, string name)
+    public PrInputViewModel()
     {
-        Category = category;
-        Name = name;
         Search.CheckedChanged += (_, _) => NotifyCountChanged();
     }
 
@@ -30,16 +31,6 @@ public partial class CategoryTabViewModel : ObservableObject
     /// <summary>条件で検索するときの入力と結果。</summary>
     public PrSearchViewModel Search { get; } = new();
 
-    public Category Category { get; }
-
-    public string Name { get; }
-
-    /// <summary>⑧ 対象パターンは仕様書・テストタブのみ。</summary>
-    public bool ShowPatterns => Category != Category.Source;
-
-    /// <summary>⑨ 出力範囲はテストタブのみ。</summary>
-    public bool ShowScope => Category == Category.Test;
-
     /// <summary>⑤ PR URL 入力（1 行 1 URL）。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InputUrlCount))]
@@ -47,11 +38,15 @@ public partial class CategoryTabViewModel : ObservableObject
 
     partial void OnUrlTextChanged(string value) => NotifyCountChanged();
 
-    /// <summary>⑧ 対象パターン（カンマ区切り）。</summary>
+    /// <summary>⑧ 仕様書（_Doc のリポジトリ）の対象パターン（カンマ区切り）。</summary>
     [ObservableProperty]
-    private string _patterns = "";
+    private string _specPatterns = "";
 
-    /// <summary>⑨ 出力範囲。</summary>
+    /// <summary>⑧ テスト（_Test のリポジトリ）の対象パターン（カンマ区切り）。</summary>
+    [ObservableProperty]
+    private string _testPatterns = "";
+
+    /// <summary>⑨ テストの出力範囲。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsScopeChanged), nameof(IsScopeAll))]
     private TestScope _testScope = TestScope.Changed;
@@ -68,7 +63,7 @@ public partial class CategoryTabViewModel : ObservableObject
         set { if (value) TestScope = TestScope.All; }
     }
 
-    /// <summary>⑦ PR 一覧。</summary>
+    /// <summary>⑦ PR 一覧（URL モード）。</summary>
     public ObservableCollection<PrItemViewModel> PrItems { get; } = [];
 
     /// <summary>登録件数。URL モードは入力した URL（空行・重複を除く）、検索モードはチェックした PR の数。</summary>
@@ -77,8 +72,8 @@ public partial class CategoryTabViewModel : ObservableObject
     /// <summary>URL 入力欄の件数（空行・重複を除く。モードに関係なく数える）。</summary>
     public int InputUrlCount => GetInputUrls().Count;
 
-    /// <summary>タブ名（件数付き）。</summary>
-    public string Header => $"{Name} ({Count})";
+    /// <summary>PR 一覧の見出し（件数付き）。</summary>
+    public string Header => $"PR 一覧 ({Count})";
 
     /// <summary>出力対象の PR の URL。URL モードは入力欄、検索モードはチェックした検索結果。</summary>
     public IReadOnlyList<string> GetUrls() => IsSearchMode ? Search.GetCheckedUrls() : GetInputUrls();
@@ -97,10 +92,7 @@ public partial class CategoryTabViewModel : ObservableObject
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    /// <summary>対象パターンをカンマ区切りで分解して返す。</summary>
-    public IReadOnlyList<string> GetPatterns() =>
-        Patterns.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-    /// <summary>タブの UI Automation 名（読み上げ）に使われる。</summary>
-    public override string ToString() => Header;
+    /// <summary>カンマ区切りの対象パターンを分解して返す。</summary>
+    public static IReadOnlyList<string> SplitPatterns(string patterns) =>
+        patterns.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }

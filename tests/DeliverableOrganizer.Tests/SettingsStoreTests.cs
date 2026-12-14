@@ -105,7 +105,7 @@ public sealed class SettingsStoreTests : IDisposable
         });
 
         var vm = new MainViewModel(new NullDialogs(), new NoPat(), settings);
-        var search = vm.Tabs[0].Search;
+        var search = vm.Input.Search;
 
         Assert.Equal(["SDD_Projects", "Other"], search.Projects);
         Assert.Equal(["山田 太郎"], search.RecentAuthors);

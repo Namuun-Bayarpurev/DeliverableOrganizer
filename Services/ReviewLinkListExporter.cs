@@ -1,5 +1,6 @@
 using System.IO;
 using ClosedXML.Excel;
+using DeliverableOrganizer.Models;
 
 namespace DeliverableOrganizer.Services;
 
@@ -35,9 +36,6 @@ public static class ReviewLinkListExporter
     /// <summary>テストのレビュー（リポジトリ名が _Test で終わる）。</summary>
     public const string TestHeading = "UTFT:";
 
-    private const string DesignRepositorySuffix = "_Doc";
-    private const string TestRepositorySuffix = "_Test";
-
     // 参照した「レビュー議事録リンク集.xlsx」と同じ書式
     private const string FontName = "游ゴシック";
     private const double FontSize = 11;
@@ -64,10 +62,12 @@ public static class ReviewLinkListExporter
     }
 
     /// <summary>リポジトリ名から見出しを決める（_Doc → FS、_Test → UTFT、それ以外 → GI。大文字小文字は区別しない）。</summary>
-    public static string HeadingOf(string repository) =>
-        repository.EndsWith(DesignRepositorySuffix, StringComparison.OrdinalIgnoreCase) ? DesignHeading
-        : repository.EndsWith(TestRepositorySuffix, StringComparison.OrdinalIgnoreCase) ? TestHeading
-        : CodeHeading;
+    public static string HeadingOf(string repository) => Categories.Of(repository) switch
+    {
+        Category.Spec => DesignHeading,
+        Category.Test => TestHeading,
+        _ => CodeHeading,
+    };
 
     /// <summary>Excel ファイルに書き出す。既にあれば上書きする。</summary>
     /// <exception cref="IOException">書き込めない（Excel で開いている、など）。</exception>

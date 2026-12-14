@@ -163,7 +163,7 @@ public sealed class ReviewLinkListExporterTests : IDisposable
     private static MainViewModel CreateWithResults(IDialogService dialogs, params (string Repository, int Id, bool Checked)[] rows)
     {
         var vm = new MainViewModel(dialogs, new NoPat()) { OutputFolder = @"C:\out" };
-        var tab = vm.SelectedTab;
+        var tab = vm.Input;
         tab.IsSearchMode = true;
         tab.Search.SetResults(rows.Select(r => new PrItemViewModel
         {
@@ -201,10 +201,10 @@ public sealed class ReviewLinkListExporterTests : IDisposable
         var vm = CreateWithResults(new SaveDialogs(null), ("NEX", 1, false));
         Assert.False(vm.ExportReviewLinksCommand.CanExecute(null));
 
-        vm.SelectedTab.Search.Results[0].IsChecked = true;
+        vm.Input.Search.Results[0].IsChecked = true;
         Assert.True(vm.ExportReviewLinksCommand.CanExecute(null));
 
-        vm.SelectedTab.IsSearchMode = false;
+        vm.Input.IsSearchMode = false;
         Assert.False(vm.ExportReviewLinksCommand.CanExecute(null));
     }
 

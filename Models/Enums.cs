@@ -1,6 +1,6 @@
 namespace DeliverableOrganizer.Models;
 
-/// <summary>機能タブの種別（F1〜F3）。</summary>
+/// <summary>PR の分類（F1〜F3）。PR のリポジトリ名で決まる（<see cref="Categories.Of"/>）。</summary>
 public enum Category
 {
     /// <summary>F1 ソースの整理 → コード\</summary>
@@ -9,6 +9,18 @@ public enum Category
     Spec,
     /// <summary>F3 テスト結果整理 → デバッグ\</summary>
     Test,
+}
+
+public static class Categories
+{
+    /// <summary>
+    /// 改善⑦ リポジトリ名から分類を決める（_Doc で終わる → 仕様書、_Test で終わる → テスト、それ以外 → ソース。大文字小文字は区別しない）。
+    /// レビュー議事録リンク集の見出し（GI / FS / UTFT）も同じ決め方。
+    /// </summary>
+    public static Category Of(string repository) =>
+        repository.EndsWith("_Doc", StringComparison.OrdinalIgnoreCase) ? Category.Spec
+        : repository.EndsWith("_Test", StringComparison.OrdinalIgnoreCase) ? Category.Test
+        : Category.Source;
 }
 
 /// <summary>既存の PR フォルダがある場合の扱い（C6）。</summary>

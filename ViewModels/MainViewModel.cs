@@ -35,7 +35,7 @@ public partial class MainViewModel : ObservableObject
     private IReadOnlyList<string> _recentAuthors = [];
     private readonly Dictionary<string, IReadOnlyList<string>> _recentRepositories = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>検索に使ったプロジェクト・作成者・リポジトリを履歴の先頭に足し、全タブに反映する。</summary>
+    /// <summary>検索に使ったプロジェクト・作成者・リポジトリを履歴の先頭に足し、検索欄に反映する。</summary>
     private void RememberUsed(PrSearchCriteria criteria)
     {
         _recentProjects = PrSearch.AddToHistory(_recentProjects, [criteria.Project]);
@@ -49,18 +49,14 @@ public partial class MainViewModel : ObservableObject
         ApplyHistory();
     }
 
-    /// <summary>履歴を全タブの検索欄に渡す。プロジェクトは一覧を取得する前から選べるよう候補にも入れる。</summary>
+    /// <summary>履歴を検索欄に渡す。プロジェクトは一覧を取得する前から選べるよう候補にも入れる。</summary>
     private void ApplyHistory()
     {
-        var repositoryHistory = new Dictionary<string, IReadOnlyList<string>>(_recentRepositories, StringComparer.OrdinalIgnoreCase);
-        foreach (var tab in Tabs)
-        {
-            var search = tab.Search;
-            search.RecentProjects = _recentProjects;
-            search.RecentAuthors = _recentAuthors;
-            search.RepositoryHistory = repositoryHistory;
-            search.SetProjects(PrSearch.RecentFirst(search.Projects, _recentProjects));
-        }
+        var search = Input.Search;
+        search.RecentProjects = _recentProjects;
+        search.RecentAuthors = _recentAuthors;
+        search.RepositoryHistory = new Dictionary<string, IReadOnlyList<string>>(_recentRepositories, StringComparer.OrdinalIgnoreCase);
+        search.SetProjects(PrSearch.RecentFirst(search.Projects, _recentProjects));
     }
 
     // 組織ごとのプロジェクト一覧、組織＋プロジェクトごとの作成者候補。取得中のものも共有し、失敗したら消して次に再取得する
@@ -78,18 +74,7 @@ public partial class MainViewModel : ObservableObject
         _patStore = patStore;
         _settings = settings;
 
-        Tabs =
-        [
-            new CategoryTabViewModel(Category.Source, "ソースの整理"),
-            new CategoryTabViewModel(Category.Spec, "仕様書の整理"),
-            new CategoryTabViewModel(Category.Test, "テスト結果整理"),
-        ];
-        foreach (var tab in Tabs)
-        {
-            tab.PropertyChanged += OnTabPropertyChanged;
-        }
-
-        _selectedTab = Tabs[0];
+        Input.PropertyChanged += OnInputPropertyChanged;
 
         // 保存済みの PAT があれば復元し、「保存する」をオンにしておく（変更通知で消し直さないようフィールドに直接入れる）
         try
@@ -117,15 +102,12 @@ public partial class MainViewModel : ObservableObject
 
                 LocalRepository = string.Join(Environment.NewLine, restored.LocalRepositories ?? []);
 
-                // 前回の検索条件（組織・プロジェクト・作成者）を全タブに入れておく
+                // 前回の検索条件（組織・プロジェクト・作成者・リポジトリ）を入れておく
                 _savedOrganization = restored.SearchOrganization ?? "";
-                foreach (var tab in Tabs)
-                {
-                    tab.Search.Organization = _savedOrganization;
-                    tab.Search.Project = restored.SearchProject ?? "";
-                    tab.Search.Author = restored.SearchAuthor ?? "";
-                    tab.Search.Repository = restored.SearchRepository ?? "";
-                }
+                Input.Search.Organization = _savedOrganization;
+                Input.Search.Project = restored.SearchProject ?? "";
+                Input.Search.Author = restored.SearchAuthor ?? "";
+                Input.Search.Repository = restored.SearchRepository ?? "";
 
                 // 前回使った値（候補の一番上に出す）
                 _recentProjects = restored.RecentProjects ?? [];
@@ -236,15 +218,10 @@ public partial class MainViewModel : ObservableObject
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    // ---- 機能タブ（④〜⑨） ----
+    // ---- 出力する PR（④〜⑨） ----
 
-    public ObservableCollection<CategoryTabViewModel> Tabs { get; }
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConfirmCommand), nameof(SearchCommand), nameof(ExportReviewLinksCommand))]
-    private CategoryTabViewModel _selectedTab;
-
-    public int TotalUrlCount => Tabs.Sum(t => t.Count);
+    /// <summary>改善⑦ ソース・仕様書・テストのタブは無くし、1 つの PR 一覧にした。分類は PR のリポジトリ名で決める。</summary>
+    public PrInputViewModel Input { get; } = new();
 
     // ---- オプション（⑩⑪） ----
 
@@ -333,7 +310,7 @@ public partial class MainViewModel : ObservableObject
         LocalRepository = string.Join(Environment.NewLine, current.Append(folder));
     }
 
-    /// <summary>⑤ URL をテキストファイルから読み込み、選択中タブの入力欄に追記する。</summary>
+    /// <summary>⑤ URL をテキストファイルから読み込み、入力欄に追記する。</summary>
     [RelayCommand(CanExecute = nameof(CanLoadUrlsFromFile))]
     private void LoadUrlsFromFile()
     {
@@ -346,10 +323,9 @@ public partial class MainViewModel : ObservableObject
         LoadUrlsFromFile(path);
     }
 
-    /// <summary>指定ファイルから URL を読み込み、選択中タブに追記する（ドラッグ＆ドロップ・テスト用）。</summary>
+    /// <summary>指定ファイルから URL を読み込み、入力欄に追記する（ドラッグ＆ドロップ・テスト用）。</summary>
     public void LoadUrlsFromFile(string path)
     {
-        var tab = SelectedTab;
         IReadOnlyList<string> urls;
         try
         {
@@ -357,7 +333,7 @@ public partial class MainViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Log(LogLevel.Error, $"[{tab.Name}] ファイルを読み込めませんでした: {ex.Message}");
+            Log(LogLevel.Error, $"ファイルを読み込めませんでした: {ex.Message}");
             _dialogs.ShowError($"ファイルを読み込めませんでした。\n{ex.Message}");
             return;
         }
@@ -365,18 +341,18 @@ public partial class MainViewModel : ObservableObject
         var fileName = Path.GetFileName(path);
         if (urls.Count == 0)
         {
-            Log(LogLevel.Warning, $"[{tab.Name}] {fileName} に URL が見つかりませんでした");
+            Log(LogLevel.Warning, $"{fileName} に URL が見つかりませんでした");
             return;
         }
 
         // 既存の入力は残して末尾に追記する（重複は GetUrls で除かれる）
-        int before = tab.InputUrlCount;
-        var existing = tab.UrlText.TrimEnd('\r', '\n', ' ', '\t');
-        tab.UrlText = (existing.Length > 0 ? existing + Environment.NewLine : "")
+        int before = Input.InputUrlCount;
+        var existing = Input.UrlText.TrimEnd('\r', '\n', ' ', '\t');
+        Input.UrlText = (existing.Length > 0 ? existing + Environment.NewLine : "")
             + string.Join(Environment.NewLine, urls);
 
-        int added = tab.InputUrlCount - before;
-        Log(LogLevel.Info, $"[{tab.Name}] {fileName} から {urls.Count} 件の URL を読み込みました（新規 {added} 件）");
+        int added = Input.InputUrlCount - before;
+        Log(LogLevel.Info, $"{fileName} から {urls.Count} 件の URL を読み込みました（新規 {added} 件）");
     }
 
     private bool CanLoadUrlsFromFile() => !IsRunning;
@@ -386,22 +362,22 @@ public partial class MainViewModel : ObservableObject
     private async Task ConfirmAsync()
     {
         PersistPat();
-        var tab = SelectedTab;
-        tab.PrItems.Clear();
+        Input.PrItems.Clear();
 
         // 先に全行を出してから順に取得する（形式が不正な行はその場でエラー表示）
         var targets = new List<(PrItemViewModel Item, PrRef Pr)>();
-        foreach (var url in tab.GetInputUrls())
+        foreach (var url in Input.GetInputUrls())
         {
             var pr = PrUrlParser.TryParse(url);
             var item = new PrItemViewModel
             {
                 Url = url,
                 PullRequestId = pr?.PullRequestId,
+                Repository = pr?.Repository ?? "",
                 Title = pr is null ? "URL の形式が不正です" : "取得中...",
                 IsError = pr is null,
             };
-            tab.PrItems.Add(item);
+            Input.PrItems.Add(item);
             if (pr is not null)
             {
                 targets.Add((item, pr));
@@ -433,7 +409,7 @@ public partial class MainViewModel : ObservableObject
                     rest.Title = "認証エラーのため取得を中止しました";
                 }
 
-                Log(LogLevel.Error, $"[{tab.Name}] {ex.Message}");
+                Log(LogLevel.Error, $"{ex.Message}");
                 _dialogs.ShowError(ex.Message);
                 return;
             }
@@ -441,41 +417,40 @@ public partial class MainViewModel : ObservableObject
             {
                 item.IsError = true;
                 item.Title = ex.Message;
-                Log(LogLevel.Error, $"[{tab.Name}] PR {pr.PullRequestId}: {ex.Message}");
+                Log(LogLevel.Error, $"PR {pr.PullRequestId}: {ex.Message}");
             }
         }
 
-        int errors = tab.PrItems.Count - loaded;
+        int errors = Input.PrItems.Count - loaded;
         Log(errors == 0 ? LogLevel.Info : LogLevel.Warning,
-            $"[{tab.Name}] {tab.PrItems.Count} 件中 {loaded} 件の PR 情報を取得しました（エラー {errors} 件）");
+            $"{Input.PrItems.Count} 件中 {loaded} 件の PR 情報を取得しました（エラー {errors} 件）");
     }
 
-    private bool CanConfirm() => !IsRunning && !SelectedTab.IsSearchMode && SelectedTab.InputUrlCount > 0;
+    private bool CanConfirm() => !IsRunning && !Input.IsSearchMode && Input.InputUrlCount > 0;
 
     // ---- 条件で検索 ----
 
     private AzureDevOpsClient CreateClient() => new(Http, CredentialProvider.ResolvePat(Pat));
 
     /// <summary>
-    /// 検索。組織・プロジェクト・作成者・期間・状態で PR を探し、選択中タブの PR 一覧に出す（すべてチェック済み）。
+    /// 検索。組織・プロジェクト・作成者・期間・状態で PR を探し、PR 一覧に出す（すべてチェック済み）。
     /// その後、変更ファイル数を 4 件ずつ並行して取得して埋める。
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanSearch))]
     private async Task SearchAsync()
     {
         PersistPat();
-        var tab = SelectedTab;
-        var search = tab.Search;
+        var search = Input.Search;
         var criteria = search.ToCriteria();
         if (PrSearch.Validate(criteria) is { } error)
         {
-            Log(LogLevel.Warning, $"[{tab.Name}] {error}");
+            Log(LogLevel.Warning, $"{error}");
             _dialogs.ShowError(error);
             return;
         }
 
         string organization = PrSearch.NormalizeOrganization(criteria.Organization)!;
-        Log(LogLevel.Info, $"[{tab.Name}] PR を検索しています（{organization} / {criteria.Project}）...");
+        Log(LogLevel.Info, $"PR を検索しています（{organization} / {criteria.Project}）...");
         var client = CreateClient();
         PrSearchResult result;
         try
@@ -484,7 +459,7 @@ public partial class MainViewModel : ObservableObject
         }
         catch (AzureDevOpsException ex)
         {
-            Log(LogLevel.Error, $"[{tab.Name}] 検索できませんでした: {ex.Message}");
+            Log(LogLevel.Error, $"検索できませんでした: {ex.Message}");
             _dialogs.ShowError(ex.Message);
             return;
         }
@@ -511,19 +486,19 @@ public partial class MainViewModel : ObservableObject
         search.SetAuthorCandidates(search.AuthorCandidates.Concat(PrSearch.AuthorNames(result.Items))
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList());
 
-        Log(items.Count == 0 ? LogLevel.Warning : LogLevel.Info, $"[{tab.Name}] {items.Count} 件の PR が見つかりました");
+        Log(items.Count == 0 ? LogLevel.Warning : LogLevel.Info, $"{items.Count} 件の PR が見つかりました");
         if (result.Truncated)
         {
-            Log(LogLevel.Warning, $"[{tab.Name}] 取得件数が上限（{PrSearch.MaxResults} 件）に達しました。漏れがないよう期間を狭めて検索してください");
+            Log(LogLevel.Warning, $"取得件数が上限（{PrSearch.MaxResults} 件）に達しました。漏れがないよう期間を狭めて検索してください");
         }
 
-        await LoadChangeCountsAsync(tab, items, client);
+        await LoadChangeCountsAsync(items, client);
     }
 
-    private bool CanSearch() => !IsRunning && SelectedTab.IsSearchMode;
+    private bool CanSearch() => !IsRunning && Input.IsSearchMode;
 
     /// <summary>検索結果の変更ファイル数を埋める（同時に 4 件まで）。失敗した PR は警告だけ出す。</summary>
-    private async Task LoadChangeCountsAsync(CategoryTabViewModel tab, IReadOnlyList<PrItemViewModel> items, AzureDevOpsClient client)
+    private async Task LoadChangeCountsAsync(IReadOnlyList<PrItemViewModel> items, AzureDevOpsClient client)
     {
         using var gate = new SemaphoreSlim(4);
         await Task.WhenAll(items.Select(async item =>
@@ -538,7 +513,7 @@ public partial class MainViewModel : ObservableObject
             }
             catch (AzureDevOpsException ex)
             {
-                Log(LogLevel.Warning, $"[{tab.Name}] PR {item.PullRequestId}: 変更ファイル数を取得できませんでした: {ex.Message}");
+                Log(LogLevel.Warning, $"PR {item.PullRequestId}: 変更ファイル数を取得できませんでした: {ex.Message}");
             }
             finally
             {
@@ -548,14 +523,13 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 改善⑤ 選択中タブの検索結果でチェックした PR を「レビュー議事録リンク集.xlsx」の形で書き出す。
+    /// 改善⑤ 検索結果でチェックした PR を「レビュー議事録リンク集.xlsx」の形で書き出す。
     /// 保存先は毎回ダイアログで選ぶ（最初は出力先フォルダ）。
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanExportReviewLinks))]
     private void ExportReviewLinks()
     {
-        var tab = SelectedTab;
-        var links = tab.Search.GetCheckedItems()
+        var links = Input.Search.GetCheckedItems()
             .Where(i => i.PullRequestId is not null)
             .Select(i => new ReviewLink(i.PullRequestId!.Value, i.Title, i.Repository, i.Url))
             .ToList();
@@ -571,25 +545,25 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             string message = $"レビュー議事録リンク集を保存できませんでした。Excel で開いている場合は閉じてからやり直してください。\n{path}\n{ex.Message}";
-            Log(LogLevel.Error, $"[{tab.Name}] {message.Replace('\n', ' ')}");
+            Log(LogLevel.Error, $"{message.Replace('\n', ' ')}");
             _dialogs.ShowError(message);
             return;
         }
 
         string counts = string.Join("、", ReviewLinkListExporter.Group(links).Select(g => $"{g.Heading.TrimEnd(':')} {g.Links.Count} 件"));
-        Log(LogLevel.Info, $"[{tab.Name}] レビュー議事録リンク集を出力しました（{counts}）: {path}");
+        Log(LogLevel.Info, $"レビュー議事録リンク集を出力しました（{counts}）: {path}");
     }
 
-    private bool CanExportReviewLinks() => !IsRunning && SelectedTab.IsSearchMode && SelectedTab.Search.GetCheckedItems().Count > 0;
+    private bool CanExportReviewLinks() => !IsRunning && Input.IsSearchMode && Input.Search.GetCheckedItems().Count > 0;
 
-    /// <summary>組織の候補（入力済みの URL の組織、各タブの組織、前回の組織）を最新にする。組織のプルダウンを開くときに呼ぶ。</summary>
+    /// <summary>組織の候補（入力済みの URL の組織、入力中の組織、前回の組織）を最新にする。組織のプルダウンを開くときに呼ぶ。</summary>
     public void RefreshOrganizationCandidates(PrSearchViewModel search)
     {
-        var organizations = Tabs.SelectMany(t => t.GetInputUrls())
+        var organizations = Input.GetInputUrls()
             .Select(PrUrlParser.TryParse)
             .OfType<PrRef>()
             .Select(p => p.BaseUrl)
-            .Concat(Tabs.Select(t => t.Search.Organization).Append(_savedOrganization).Select(PrSearch.NormalizeOrganization).OfType<string>())
+            .Concat(new[] { search.Organization, _savedOrganization }.Select(PrSearch.NormalizeOrganization).OfType<string>())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -690,19 +664,18 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>検索モードにしたとき、組織が空なら入力済みの URL（なければ前回）の組織を入れる。</summary>
-    private void PrefillOrganization(CategoryTabViewModel tab)
+    private void PrefillOrganization()
     {
-        if (tab.Search.Organization.Trim().Length > 0)
+        if (Input.Search.Organization.Trim().Length > 0)
         {
             return;
         }
 
-        tab.Search.Organization = Tabs.SelectMany(t => t.GetInputUrls())
+        Input.Search.Organization = Input.GetInputUrls()
             .Select(PrUrlParser.TryParse)
             .OfType<PrRef>()
             .Select(p => p.BaseUrl)
             .FirstOrDefault()
-            ?? Tabs.Select(t => t.Search.Organization.Trim()).FirstOrDefault(o => o.Length > 0)
             ?? _savedOrganization;
     }
 
@@ -731,7 +704,7 @@ public partial class MainViewModel : ObservableObject
         await RunAsync();
     }
 
-    private bool CanStart() => !IsRunning && !string.IsNullOrWhiteSpace(OutputFolder) && TotalUrlCount > 0;
+    private bool CanStart() => !IsRunning && !string.IsNullOrWhiteSpace(OutputFolder) && Input.Count > 0;
 
     private bool CanRunOrCancel() => IsRunning || CanStart();
 
@@ -753,9 +726,9 @@ public partial class MainViewModel : ObservableObject
     // ---- 実行処理 ----
 
     /// <summary>
-    /// 全タブの PR を一括処理する。1 件の PR・1 ファイルの失敗では止めず、認証エラーだけは全体を止める。
+    /// PR を一括処理する。PR ごとにリポジトリ名で分類（ソース／仕様書／テスト）を決めて出力する。
+    /// 1 件の PR・1 ファイルの失敗では止めず、認証エラーだけは全体を止める。
     /// </summary>
-    /// <remarks>shortcut: 仕様書・テストタブ（F2・F3）は未実装のため、警告を出してスキップする</remarks>
     private async Task RunAsync()
     {
         PersistPat();
@@ -781,12 +754,13 @@ public partial class MainViewModel : ObservableObject
         {
             OutputFolder = OutputFolder.Trim(),
             LocalRepositories = GetLocalRepositories(),
-            SpecPatterns = Tabs.First(t => t.Category == Category.Spec).GetPatterns(),
-            TestPatterns = Tabs.First(t => t.Category == Category.Test).GetPatterns(),
+            SpecPatterns = PrInputViewModel.SplitPatterns(Input.SpecPatterns),
+            TestPatterns = PrInputViewModel.SplitPatterns(Input.TestPatterns),
+            TestScope = Input.TestScope,
             WritePrInfo = WritePrInfo,
             ExistingFolder = ExistingFolder,
         };
-        var jobs = Tabs.SelectMany(t => t.GetUrls().Select(u => (Tab: t, Url: u))).ToList();
+        var jobs = Input.GetUrls();
 
         // 1 回の実行につき PrLoader を 1 つ使う（同じ PR を何度も取得しない）
         var client = new AzureDevOpsClient(Http, CredentialProvider.ResolvePat(Pat));
@@ -830,37 +804,40 @@ public partial class MainViewModel : ObservableObject
             var codeExporter = new CodeExporter(git ?? api, LogFromAnyThread);
             var documentExporter = new DocumentExporter(git ?? api, LogFromAnyThread);
 
-            foreach (var (tab, url) in jobs)
+            foreach (var url in jobs)
             {
                 ct.ThrowIfCancellationRequested();
+                string tag = "";
                 try
                 {
                     var pr = PrUrlParser.TryParse(url);
                     if (pr is null)
                     {
                         errors++;
-                        Log(LogLevel.Error, $"[{tab.Name}] URL の形式が不正です: {url}");
+                        Log(LogLevel.Error, $"URL の形式が不正です: {url}");
                         continue;
                     }
 
-                    if (tab.Category == Category.Test && tab.TestScope == TestScope.All)
+                    var category = Categories.Of(pr.Repository);
+                    tag = $"[{CategoryFolderName(category)}] ";
+                    if (category == Category.Test && options.TestScope == TestScope.All)
                     {
                         warnings++;
-                        Log(LogLevel.Warning, $"[{tab.Name}] PR {pr.PullRequestId}: 「PR 時点の全テスト仕様書」はまだ実装していないためスキップしました（「PR の変更分」を選んでください）");
+                        Log(LogLevel.Warning, $"{tag}PR {pr.PullRequestId}: 「PR 時点の全テスト仕様書」はまだ実装していないためスキップしました（「PR の変更分」を選んでください）");
                         continue;
                     }
 
                     // 書き方の違う同じ PR の URL は 1 回だけ出力する
-                    if (!done.Add($"{tab.Category}|{pr.BaseUrl}/{pr.Project}/{pr.Repository}/{pr.PullRequestId}"))
+                    if (!done.Add($"{pr.BaseUrl}/{pr.Project}/{pr.Repository}/{pr.PullRequestId}"))
                     {
                         continue;
                     }
 
                     var data = await loader.LoadAsync(pr, ct);
-                    Log(LogLevel.Info, $"[{tab.Name}] PR {pr.PullRequestId}: 出力中（変更ファイル {data.Changes.Count} 件）");
-                    var result = tab.Category == Category.Source
+                    Log(LogLevel.Info, $"{tag}PR {pr.PullRequestId}: 出力中（変更ファイル {data.Changes.Count} 件）");
+                    var result = category == Category.Source
                         ? await codeExporter.ExportAsync(data, options, ct)
-                        : await documentExporter.ExportAsync(data, tab.Category, options, ct);
+                        : await documentExporter.ExportAsync(data, category, options, ct);
                     warnings += result.Warnings;
                     if (result.Skipped)
                     {
@@ -869,14 +846,14 @@ public partial class MainViewModel : ObservableObject
                     else
                     {
                         exported++;
-                        Log(LogLevel.Info, $"[{tab.Name}] PR {pr.PullRequestId}: {result.Files} ファイルを出力しました → {result.Folder}");
+                        Log(LogLevel.Info, $"{tag}PR {pr.PullRequestId}: {result.Files} ファイルを出力しました → {result.Folder}");
                     }
                 }
                 catch (AzureDevOpsException ex) when (ex.IsAuthError)
                 {
                     // 認証エラーは他の PR でも同じなので全体を止める
                     errors++;
-                    Log(LogLevel.Error, $"[{tab.Name}] {ex.Message}");
+                    Log(LogLevel.Error, $"{tag}{ex.Message}");
                     Log(LogLevel.Error, "=== 認証エラーのため中断しました");
                     _dialogs.ShowError(ex.Message);
                     return;
@@ -884,12 +861,12 @@ public partial class MainViewModel : ObservableObject
                 catch (AzureDevOpsException ex)
                 {
                     errors++;
-                    Log(LogLevel.Error, $"[{tab.Name}] {url}: {ex.Message}");
+                    Log(LogLevel.Error, $"{tag}{url}: {ex.Message}");
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     errors++;
-                    Log(LogLevel.Error, $"[{tab.Name}] {url}: PR フォルダに書き込めませんでした（ファイルを開いていないか確認してください）: {ex.Message}");
+                    Log(LogLevel.Error, $"{tag}{url}: PR フォルダに書き込めませんでした（ファイルを開いていないか確認してください）: {ex.Message}");
                 }
                 finally
                 {
@@ -922,20 +899,20 @@ public partial class MainViewModel : ObservableObject
     private TreeNode BuildPreviewTree()
     {
         var root = new TreeNode(OutputFolder);
-        foreach (var tab in Tabs)
+        var prs = Input.GetUrls().Select(u => (Url: u, Pr: PrUrlParser.TryParse(u))).ToList();
+        foreach (var url in prs.Where(p => p.Pr is null).Select(p => p.Url))
         {
-            var urls = tab.GetUrls();
-            if (urls.Count == 0)
-            {
-                continue;
-            }
+            root.Add($"（URL 不正）{url}");
+        }
 
-            var categoryNode = root.Add(CategoryFolderName(tab.Category));
-            foreach (var url in urls)
+        // リポジトリ名で決めた分類（コード → 仕様書 → デバッグ）ごとにまとめる
+        foreach (var group in prs.Where(p => p.Pr is not null).GroupBy(p => Categories.Of(p.Pr!.Repository)).OrderBy(g => g.Key))
+        {
+            var categoryNode = root.Add(CategoryFolderName(group.Key));
+            foreach (var (_, pr) in group)
             {
-                var pr = PrUrlParser.TryParse(url);
-                var prNode = categoryNode.Add(pr is null ? $"（URL 不正）{url}" : $"Pull Request {pr.PullRequestId}");
-                if (tab.Category == Category.Source)
+                var prNode = categoryNode.Add($"Pull Request {pr!.PullRequestId}");
+                if (group.Key == Category.Source)
                 {
                     prNode.Add("before");
                     prNode.Add("after");
@@ -960,23 +937,22 @@ public partial class MainViewModel : ObservableObject
         _ => throw new ArgumentOutOfRangeException(nameof(category)),
     };
 
-    private void OnTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnInputPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
-            case nameof(CategoryTabViewModel.Count):
-                OnPropertyChanged(nameof(TotalUrlCount));
+            case nameof(PrInputViewModel.Count):
                 RunOrCancelCommand.NotifyCanExecuteChanged();
                 PreviewCommand.NotifyCanExecuteChanged();
                 ExportReviewLinksCommand.NotifyCanExecuteChanged();
                 break;
-            case nameof(CategoryTabViewModel.InputUrlCount):
+            case nameof(PrInputViewModel.InputUrlCount):
                 ConfirmCommand.NotifyCanExecuteChanged();
                 break;
-            case nameof(CategoryTabViewModel.IsSearchMode):
-                if (sender is CategoryTabViewModel { IsSearchMode: true } tab)
+            case nameof(PrInputViewModel.IsSearchMode):
+                if (Input.IsSearchMode)
                 {
-                    PrefillOrganization(tab);
+                    PrefillOrganization();
                 }
 
                 ConfirmCommand.NotifyCanExecuteChanged();

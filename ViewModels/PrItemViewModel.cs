@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using DeliverableOrganizer.Models;
 
 namespace DeliverableOrganizer.ViewModels;
 
@@ -14,9 +15,13 @@ public partial class PrItemViewModel : ObservableObject
     [ObservableProperty]
     private string _title = "";
 
-    /// <summary>リポジトリ（検索結果のみ）。</summary>
+    /// <summary>リポジトリ。</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CategoryText))]
     private string _repository = "";
+
+    /// <summary>分類（出力先のフォルダ名。リポジトリ名で決まる）。リポジトリが分からなければ空。</summary>
+    public string CategoryText => Repository.Length == 0 ? "" : MainViewModel.CategoryFolderName(Categories.Of(Repository));
 
     /// <summary>作成者（検索結果のみ）。</summary>
     [ObservableProperty]

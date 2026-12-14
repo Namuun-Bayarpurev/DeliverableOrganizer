@@ -287,9 +287,9 @@ public class PrSearchTests
     }
 
     [Fact]
-    public void 検索モードではチェックした_PR_だけが出力対象になりタブの件数に反映される()
+    public void 検索モードではチェックした_PR_だけが出力対象になり件数に反映される()
     {
-        var tab = new CategoryTabViewModel(Category.Source, "ソースの整理") { UrlText = "https://dev.azure.com/Org/P/_git/R/pullrequest/1" };
+        var tab = new PrInputViewModel { UrlText = "https://dev.azure.com/Org/P/_git/R/pullrequest/1" };
         var a = new PrItemViewModel { Url = "https://dev.azure.com/Org/P/_git/R/pullrequest/10", IsChecked = true };
         var b = new PrItemViewModel { Url = "https://dev.azure.com/Org/P/_git/R/pullrequest/11", IsChecked = true };
         tab.Search.SetResults([a, b]);
@@ -298,11 +298,11 @@ public class PrSearchTests
 
         tab.IsSearchMode = true;
         Assert.Equal([a.Url, b.Url], tab.GetUrls());
-        Assert.Equal("ソースの整理 (2)", tab.Header);
+        Assert.Equal("PR 一覧 (2)", tab.Header);
 
         b.IsChecked = false;
         Assert.Equal([a.Url], tab.GetUrls());
-        Assert.Contains(nameof(CategoryTabViewModel.Header), changed);
+        Assert.Contains(nameof(PrInputViewModel.Header), changed);
 
         tab.Search.UncheckAllCommand.Execute(null);
         Assert.Equal(0, tab.Count);

@@ -33,7 +33,7 @@
     <Grid MinHeight="720" Height="{Binding ViewportHeight, ElementName=RootScroll}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />  <!-- 共通設定 -->
-            <RowDefinition Height="4*" />    <!-- 機能タブ -->
+            <RowDefinition Height="4*" />    <!-- 出力する PR -->
             <RowDefinition Height="Auto" />  <!-- オプション -->
             <RowDefinition Height="Auto" />  <!-- ボタン -->
             <RowDefinition Height="Auto" />  <!-- 進捗 -->
@@ -101,22 +101,12 @@
             </Grid>
         </Border>
 
-        <!-- ④〜⑨ 機能タブ -->
-        <TabControl Grid.Row="1" Margin="0,12,0,0" Padding="12"
-                    ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}">
-            <TabControl.ItemContainerStyle>
-                <Style TargetType="TabItem">
-                    <Setter Property="Padding" Value="16,6" />
-                </Style>
-            </TabControl.ItemContainerStyle>
-            <TabControl.ItemTemplate>
-                <DataTemplate DataType="{x:Type vm:CategoryTabViewModel}">
-                    <TextBlock Text="{Binding Header}" />
-                </DataTemplate>
-            </TabControl.ItemTemplate>
-            <TabControl.ContentTemplate>
-                <DataTemplate DataType="{x:Type vm:CategoryTabViewModel}">
-                    <Grid>
+        <!--
+          ④〜⑨ 出力する PR。
+          改善⑦ ソース・仕様書・テストのタブは無くし、PR ごとの分類（出力先のフォルダ）は PR のリポジトリ名で決める（_Doc → 仕様書、_Test → デバッグ、それ以外 → コード）
+        -->
+        <Border Grid.Row="1" Margin="0,12,0,0" Style="{StaticResource Panel}">
+                    <Grid x:Name="InputPanel" DataContext="{Binding Input}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />  <!-- PR の指定方法 -->
                             <RowDefinition Height="Auto" />  <!-- URL モード -->
@@ -163,7 +153,7 @@
 
                         <!-- 検索モード（PR 一覧の高さを残すため 3 行にまとめる） -->
                         <Grid Grid.Row="2" DataContext="{Binding Search}"
-                              Visibility="{Binding DataContext.IsSearchMode, RelativeSource={RelativeSource AncestorType=ContentPresenter}, Converter={StaticResource BoolToVisibility}}">
+                              Visibility="{Binding DataContext.IsSearchMode, ElementName=InputPanel, Converter={StaticResource BoolToVisibility}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="80" />
                                 <ColumnDefinition Width="*" />
@@ -267,7 +257,7 @@
 
                         <!-- ⑦ -->
                         <DockPanel Grid.Row="3" Margin="0,10,0,4" LastChildFill="False">
-                            <TextBlock DockPanel.Dock="Left" Text="PR 一覧" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Left" Text="{Binding Header}" VerticalAlignment="Center" />
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
                                         Visibility="{Binding IsSearchMode, Converter={StaticResource BoolToVisibility}}">
                                 <Button x:Name="CheckAllButton" Content="すべて選択" MinWidth="0" MinHeight="0" Padding="10,2"
@@ -309,6 +299,7 @@
                                 <DataGridTextColumn Header="PR 番号" Width="70" Binding="{Binding PullRequestId}" />
                                 <DataGridTextColumn Header="タイトル" Width="*" MinWidth="120" Binding="{Binding Title}" />
                                 <DataGridTextColumn Header="リポジトリ" Width="100" Binding="{Binding Repository}" />
+                                <DataGridTextColumn Header="分類" Width="60" Binding="{Binding CategoryText}" />
                                 <DataGridTextColumn Header="作成者" Width="110" Binding="{Binding Author}" />
                                 <DataGridTextColumn Header="作成日" Width="85" Binding="{Binding CreatedDateText}" />
                                 <DataGridTextColumn Header="ブランチ" Width="150" Binding="{Binding Branch}" />
@@ -336,38 +327,41 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="PR 番号" Width="80" Binding="{Binding PullRequestId}" />
                                 <DataGridTextColumn Header="タイトル" Width="*" Binding="{Binding Title}" />
+                                <DataGridTextColumn Header="リポジトリ" Width="100" Binding="{Binding Repository}" />
+                                <DataGridTextColumn Header="分類" Width="60" Binding="{Binding CategoryText}" />
                                 <DataGridTextColumn Header="ブランチ" Width="160" Binding="{Binding Branch}" />
                                 <DataGridTextColumn Header="状態" Width="80" Binding="{Binding Status}" />
                                 <DataGridTextColumn Header="変更ファイル" Width="90" Binding="{Binding FileCountText}" />
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <!-- ⑧⑨ 仕様書／テストタブのみ -->
-                        <Grid Grid.Row="5" Margin="0,10,0,0"
-                              Visibility="{Binding ShowPatterns, Converter={StaticResource BoolToVisibility}}">
+                        <!-- ⑧⑨ 仕様書（_Doc）・テスト（_Test）のリポジトリの PR に使う -->
+                        <Grid Grid.Row="5" Margin="0,10,0,0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <TextBlock Text="対象パターン" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="1" Text="{Binding Patterns, UpdateSourceTrigger=PropertyChanged}"
-                                     ToolTip="カンマ区切り（例: *.xlsx, */テスト仕様書/*）。空欄＝全変更ファイル" />
-                            <TextBlock Grid.Row="1" Margin="0,8,0,0" Text="出力範囲" VerticalAlignment="Center"
-                                       Visibility="{Binding ShowScope, Converter={StaticResource BoolToVisibility}}" />
-                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" Orientation="Horizontal"
-                                        Visibility="{Binding ShowScope, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="仕様書の対象パターン" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBox x:Name="SpecPatternsBox" Grid.Column="1" Text="{Binding SpecPatterns, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="_Doc のリポジトリの PR に使います。カンマ区切り（例: *.xlsx, */仕様書/*）。空欄＝全変更ファイル" />
+                            <TextBlock Grid.Column="3" Text="テストの対象パターン" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBox x:Name="TestPatternsBox" Grid.Column="4" Text="{Binding TestPatterns, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="_Test のリポジトリの PR に使います。カンマ区切り（例: *.xlsx, */テスト仕様書/*）。空欄＝全変更ファイル" />
+                            <TextBlock Grid.Row="1" Margin="0,8,8,0" Text="テストの出力範囲" VerticalAlignment="Center" />
+                            <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,8,0,0" Orientation="Horizontal">
                                 <RadioButton Content="PR の変更分" IsChecked="{Binding IsScopeChanged}" Margin="0,0,20,0" />
                                 <RadioButton Content="PR 時点の全テスト仕様書" IsChecked="{Binding IsScopeAll}" />
                             </StackPanel>
                         </Grid>
                     </Grid>
-                </DataTemplate>
-            </TabControl.ContentTemplate>
-        </TabControl>
+        </Border>
 
         <!-- ⑩⑪ オプション -->
         <Grid Grid.Row="2" Margin="0,12,0,0">

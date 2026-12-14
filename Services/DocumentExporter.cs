@@ -14,7 +14,7 @@ public sealed class DocumentExporter(IContentSource source, Action<LogLevel, str
     public const string TestFolder = "デバッグ";
 
     /// <summary>PR 1 件を書き出す。対象パターンで絞り込む（空なら変更したファイルすべて）。</summary>
-    /// <param name="category"><see cref="Category.Spec"/> または <see cref="Category.Test"/>。</param>
+    /// <param name="category"><see cref="Category.Spec"/> または <see cref="Category.Test"/>（PR のリポジトリ名で決まる）。</param>
     /// <remarks>shortcut: F3 の「PR 時点の全テスト仕様書」（TestScope.All）は未対応で、PR の変更分だけを出す（［実行］では All のときスキップしている）。設計書 10 章の確認事項が決まったら追加する</remarks>
     /// <inheritdoc cref="CodeExporter.ExportAsync" path="/exception"/>
     public Task<ExportResult> ExportAsync(PrData pr, Category category, ExportOptions options, CancellationToken ct)
@@ -23,7 +23,7 @@ public sealed class DocumentExporter(IContentSource source, Action<LogLevel, str
         {
             Category.Spec => (SpecFolder, options.SpecPatterns),
             Category.Test => (TestFolder, options.TestPatterns),
-            _ => throw new ArgumentOutOfRangeException(nameof(category), category, "仕様書・テストのタブだけを出力できます。"),
+            _ => throw new ArgumentOutOfRangeException(nameof(category), category, "仕様書・テストの PR だけを出力できます。"),
         };
 
         var jobs = pr.Changes
