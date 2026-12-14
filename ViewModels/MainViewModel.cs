@@ -912,6 +912,8 @@ public partial class MainViewModel : ObservableObject
                 }
             }
 
+            // 読み込めなかった分類はまとめて出力しないので、進捗の全体を実際に出力する分類の数に合わせる
+            ProgressMax = Math.Max(jobs.Count + combined.Count, 1);
             foreach (var (category, prs) in combined.OrderBy(c => c.Key))
             {
                 ct.ThrowIfCancellationRequested();
