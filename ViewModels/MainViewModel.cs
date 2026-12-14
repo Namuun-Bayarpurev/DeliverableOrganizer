@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Net.Http;
@@ -237,6 +237,38 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private ExistingFolderMode _existingFolder = ExistingFolderMode.Recreate;
+
+    // まとめて出力（PR フォルダに分けず、分類ごとに 1 つにまとめる）
+
+    [ObservableProperty]
+    private bool _combineSource;
+
+    [ObservableProperty]
+    private bool _combineSpec;
+
+    [ObservableProperty]
+    private bool _combineTest;
+
+    private HashSet<Category> GetCombinedCategories()
+    {
+        var categories = new HashSet<Category>();
+        if (CombineSource)
+        {
+            categories.Add(Category.Source);
+        }
+
+        if (CombineSpec)
+        {
+            categories.Add(Category.Spec);
+        }
+
+        if (CombineTest)
+        {
+            categories.Add(Category.Test);
+        }
+
+        return categories;
+    }
 
     // ---- 実行・進捗・ログ（⑫〜⑯） ----
 
@@ -759,8 +791,14 @@ public partial class MainViewModel : ObservableObject
             TestScope = Input.TestScope,
             WritePrInfo = WritePrInfo,
             ExistingFolder = ExistingFolder,
+            CombinedCategories = GetCombinedCategories(),
         };
         var jobs = Input.GetUrls();
+
+        // まとめて出力する分類は、PR をすべて読み込んでから分類ごとに 1 回で書き出す（その分も進捗に数える）
+        var combined = new Dictionary<Category, List<PrData>>();
+        int combinedSteps = jobs.Select(PrUrlParser.TryParse).OfType<PrRef>()
+            .Select(p => Categories.Of(p.Repository)).Distinct().Count(options.CombinedCategories.Contains);
 
         // 1 回の実行につき PrLoader を 1 つ使う（同じ PR を何度も取得しない）
         var client = new AzureDevOpsClient(Http, CredentialProvider.ResolvePat(Pat));
@@ -773,7 +811,7 @@ public partial class MainViewModel : ObservableObject
         IsRunning = true;
         HasCompleted = false;
         ProgressValue = 0;
-        ProgressMax = Math.Max(jobs.Count, 1);
+        ProgressMax = Math.Max(jobs.Count + combinedSteps, 1);
         Log(LogLevel.Info, $"=== 実行開始（{jobs.Count} 件）→ {options.OutputFolder}");
 
         int exported = 0, skipped = 0, errors = 0, warnings = 0;
@@ -803,6 +841,7 @@ public partial class MainViewModel : ObservableObject
 
             var codeExporter = new CodeExporter(git ?? api, LogFromAnyThread);
             var documentExporter = new DocumentExporter(git ?? api, LogFromAnyThread);
+            var combinedExporter = new CombinedExporter(git ?? api, LogFromAnyThread);
 
             foreach (var url in jobs)
             {
@@ -834,6 +873,13 @@ public partial class MainViewModel : ObservableObject
                     }
 
                     var data = await loader.LoadAsync(pr, ct);
+                    if (options.CombinedCategories.Contains(category))
+                    {
+                        Log(LogLevel.Info, $"{tag}PR {pr.PullRequestId}: 読み込みました（変更ファイル {data.Changes.Count} 件。あとでまとめて出力します）");
+                        (combined.TryGetValue(category, out var list) ? list : combined[category] = []).Add(data);
+                        continue;
+                    }
+
                     Log(LogLevel.Info, $"{tag}PR {pr.PullRequestId}: 出力中（変更ファイル {data.Changes.Count} 件）");
                     var result = category == Category.Source
                         ? await codeExporter.ExportAsync(data, options, ct)
@@ -867,6 +913,44 @@ public partial class MainViewModel : ObservableObject
                 {
                     errors++;
                     Log(LogLevel.Error, $"{tag}{url}: PR フォルダに書き込めませんでした（ファイルを開いていないか確認してください）: {ex.Message}");
+                }
+                finally
+                {
+                    ProgressValue++;
+                }
+            }
+
+            foreach (var (category, prs) in combined.OrderBy(c => c.Key))
+            {
+                ct.ThrowIfCancellationRequested();
+                string tag = $"[{CategoryFolderName(category)}] ";
+                try
+                {
+                    Log(LogLevel.Info, $"{tag}PR {prs.Count} 件をまとめて出力中");
+                    var result = await combinedExporter.ExportAsync(category, prs, options, ct);
+                    warnings += result.Warnings;
+                    if (result.Skipped)
+                    {
+                        skipped += prs.Count;
+                    }
+                    else
+                    {
+                        exported += prs.Count;
+                        Log(LogLevel.Info, $"{tag}PR {prs.Count} 件の {result.Files} ファイルをまとめて出力しました → {result.Folder}");
+                    }
+                }
+                catch (AzureDevOpsException ex) when (ex.IsAuthError)
+                {
+                    errors++;
+                    Log(LogLevel.Error, $"{tag}{ex.Message}");
+                    Log(LogLevel.Error, "=== 認証エラーのため中断しました");
+                    _dialogs.ShowError(ex.Message);
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    errors++;
+                    Log(LogLevel.Error, $"{tag}フォルダに書き込めませんでした（ファイルを開いていないか確認してください）: {ex.Message}");
                 }
                 finally
                 {
@@ -909,6 +993,19 @@ public partial class MainViewModel : ObservableObject
         foreach (var group in prs.Where(p => p.Pr is not null).GroupBy(p => Categories.Of(p.Pr!.Repository)).OrderBy(g => g.Key))
         {
             var categoryNode = root.Add(CategoryFolderName(group.Key));
+            if (GetCombinedCategories().Contains(group.Key))
+            {
+                // まとめて出力：PR フォルダは作らず、リポジトリごとのフォルダにまとめる
+                var repositories = group.Select(p => p.Pr!.Repository).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                List<TreeNode> parents = group.Key == Category.Source ? [categoryNode.Add("before"), categoryNode.Add("after")] : [categoryNode];
+                foreach (var parent in parents)
+                {
+                    repositories.ForEach(r => parent.Add(r));
+                }
+
+                continue;
+            }
+
             foreach (var (_, pr) in group)
             {
                 var prNode = categoryNode.Add($"Pull Request {pr!.PullRequestId}");

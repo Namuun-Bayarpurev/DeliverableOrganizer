@@ -370,7 +370,18 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <CheckBox Content="__PR情報.txt を出力" VerticalAlignment="Center" IsChecked="{Binding WritePrInfo}" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <CheckBox Content="__PR情報.txt を出力" VerticalAlignment="Center" IsChecked="{Binding WritePrInfo}" />
+                <!-- まとめて出力：チェックした分類は PR フォルダに分けず、全 PR の変更を 1 つにまとめる -->
+                <TextBlock Text="まとめて出力" VerticalAlignment="Center" Margin="24,0,8,0"
+                           ToolTip="チェックした分類は PR フォルダに分けず、全 PR の変更をまとめて出力します（同じファイルは、修正後は最後の PR、修正前は最初の PR のもの。先後は完了日）。_PR情報.txt は出力しません" />
+                <CheckBox x:Name="CombineSourceBox" Content="コード" VerticalAlignment="Center" IsChecked="{Binding CombineSource}"
+                          ToolTip="コード\before\{リポジトリ}、コード\after\{リポジトリ} にまとめます" />
+                <CheckBox x:Name="CombineSpecBox" Content="仕様書" VerticalAlignment="Center" Margin="12,0,0,0" IsChecked="{Binding CombineSpec}"
+                          ToolTip="仕様書\{リポジトリ} に、最後に修正した PR の版をまとめます" />
+                <CheckBox x:Name="CombineTestBox" Content="デバッグ" VerticalAlignment="Center" Margin="12,0,0,0" IsChecked="{Binding CombineTest}"
+                          ToolTip="デバッグ\{リポジトリ} に、最後に修正した PR の版をまとめます" />
+            </StackPanel>
             <TextBlock Grid.Column="1" Text="既存フォルダ" VerticalAlignment="Center" Margin="0,0,10,0" />
             <ComboBox Grid.Column="2" Width="180"
                       ItemsSource="{Binding ExistingFolderOptions}"

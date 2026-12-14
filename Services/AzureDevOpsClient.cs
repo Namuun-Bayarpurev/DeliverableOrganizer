@@ -197,6 +197,12 @@ public sealed class AzureDevOpsClient
         return results;
     }
 
+    /// <summary>PR の完了日。未完了の PR は closedDate がないか 0001-01-01（時差なし）で返るので <see langword="null"/> にする。</summary>
+    internal static DateTimeOffset? ParseClosedDate(string? text) =>
+        DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var closed) && closed.Year > 1
+            ? closed
+            : null;
+
     private static PrSummary? ToSummary(string organization, string project, PullRequestListDto pr)
     {
         if (pr.PullRequestId <= 0 || pr.Repository?.Name is not { Length: > 0 } repository)
@@ -212,11 +218,7 @@ public sealed class AzureDevOpsClient
             pr.CreatedBy?.DisplayName ?? "",
             pr.CreatedBy?.UniqueName ?? "",
             pr.CreationDate,
-
-            // 未完了の PR は closedDate がないか 0001-01-01（時差なし）で返る
-            DateTimeOffset.TryParse(pr.ClosedDate, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var closed) && closed.Year > 1
-                ? closed
-                : null,
+            ParseClosedDate(pr.ClosedDate),
             PrLoader.ShortBranchName(pr.SourceRefName),
             PrLoader.ShortBranchName(pr.TargetRefName),
             pr.Status ?? "");
@@ -306,7 +308,7 @@ public sealed class AzureDevOpsClient
 
 // ---- REST API の応答（必要な項目だけ） ----
 
-internal sealed record PullRequestDto(string? Title, string? SourceRefName, string? TargetRefName, string? Status);
+internal sealed record PullRequestDto(string? Title, string? SourceRefName, string? TargetRefName, string? Status, string? ClosedDate = null);
 
 internal sealed record IterationDto(int Id, CommitRefDto? SourceRefCommit, CommitRefDto? CommonRefCommit);
 

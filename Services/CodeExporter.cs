@@ -77,16 +77,34 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
         }
 
         Directory.CreateDirectory(prFolder);
+        var (files, warnings) = await WriteFilesAsync(source, log, prFolder, jobs.Select(j => (pr.Ref, j)).ToList(), options.MaxParallel, ct);
 
+        if (options.WritePrInfo)
+        {
+            await PrInfoWriter.WriteAsync(prFolder, pr);
+        }
+
+        return new ExportResult(prFolder, files, warnings, Skipped: false);
+    }
+
+    /// <summary>
+    /// <paramref name="jobs"/> のファイルを取得して <paramref name="root"/> 配下に書く。1 ファイルの失敗は警告にして続ける。
+    /// 同じ出力先のファイルが複数あれば、あとのもので上書きされる（呼び出し側で重ならないようにする）。
+    /// </summary>
+    /// <returns>書き込んだファイル数と、取得・書き込みできずに飛ばしたファイル数。</returns>
+    internal static async Task<(int Files, int Warnings)> WriteFilesAsync(
+        IContentSource source, Action<LogLevel, string> log, string root, IReadOnlyList<(PrRef Pr, ExportJob Job)> jobs, int maxParallel, CancellationToken ct)
+    {
         int files = 0;
         int warnings = 0;
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.MaxParallel), CancellationToken = ct };
-        await Parallel.ForEachAsync(jobs, parallel, async (job, token) =>
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, maxParallel), CancellationToken = ct };
+        await Parallel.ForEachAsync(jobs, parallel, async (item, token) =>
         {
+            var (pr, job) = item;
             try
             {
-                string dest = ToLocalPath(Path.Combine(prFolder, job.SubFolder), job.RepoPath);
-                byte[] content = await source.GetAsync(pr.Ref, job.Sha, job.RepoPath, token);
+                string dest = ToLocalPath(Path.Combine(root, job.SubFolder), job.RepoPath);
+                byte[] content = await source.GetAsync(pr, job.Sha, job.RepoPath, token);
 
                 // 取得できたファイルは中止されても書き終える
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
@@ -100,16 +118,11 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Interlocked.Increment(ref warnings);
-                log(LogLevel.Warning, $"PR {id}: {(job.SubFolder.Length == 0 ? "" : job.SubFolder + " ")}{job.RepoPath} を出力できませんでした: {ex.Message}");
+                log(LogLevel.Warning, $"PR {pr.PullRequestId}: {(job.SubFolder.Length == 0 ? "" : job.SubFolder + " ")}{job.RepoPath} を出力できませんでした: {ex.Message}");
             }
         });
 
-        if (options.WritePrInfo)
-        {
-            await PrInfoWriter.WriteAsync(prFolder, pr);
-        }
-
-        return new ExportResult(prFolder, files, warnings, Skipped: false);
+        return (files, warnings);
     }
 
     /// <summary>PR フォルダ名（既定 <c>Pull Request {id}</c>）。</summary>
@@ -133,7 +146,7 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
     }
 
     /// <summary>読み取り専用のファイルがあっても消せるように属性を外してから消す。</summary>
-    private static void DeleteFolder(string folder)
+    internal static void DeleteFolder(string folder)
     {
         foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
         {

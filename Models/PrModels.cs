@@ -21,6 +21,9 @@ public sealed class PrData
     public string TargetBranch { get; init; } = "";
     public string Status { get; init; } = "";
 
+    /// <summary>完了日（未完了なら <see langword="null"/>）。まとめて出力で PR の先後を決めるのに使う。</summary>
+    public DateTimeOffset? ClosedDate { get; init; }
+
     /// <summary>修正前 SHA（merge-base / commonRefCommit）</summary>
     public string BaseSha { get; init; } = "";
 
@@ -42,6 +45,9 @@ public sealed class ExportOptions
     public TestScope TestScope { get; init; } = TestScope.Changed;
     public bool WritePrInfo { get; init; } = true;
     public ExistingFolderMode ExistingFolder { get; init; } = ExistingFolderMode.Recreate;
+
+    /// <summary>まとめて出力する分類（PR フォルダに分けず、分類ごとに 1 つにまとめる）。</summary>
+    public IReadOnlySet<Category> CombinedCategories { get; init; } = new HashSet<Category>();
     public string PrFolderFormat { get; init; } = "Pull Request {id}";
     public int MaxParallel { get; init; } = 4;
 }

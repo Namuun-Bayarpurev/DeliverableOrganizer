@@ -35,6 +35,7 @@ public sealed class PrLoader(AzureDevOpsClient client)
             SourceBranch = ShortBranchName(info.SourceRefName),
             TargetBranch = ShortBranchName(info.TargetRefName),
             Status = info.Status ?? "",
+            ClosedDate = AzureDevOpsClient.ParseClosedDate(info.ClosedDate),
             BaseSha = iteration.CommonRefCommit?.CommitId ?? "",
             HeadSha = iteration.SourceRefCommit?.CommitId ?? "",
             Changes = changes,
