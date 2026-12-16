@@ -7,9 +7,16 @@ namespace DeliverableOrganizer;
 
 public partial class App : Application
 {
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // 引数があれば画面を出さずに出力して終わる
+        if (e.Args.Length > 0)
+        {
+            Shutdown(await CommandLine.RunAsync(e.Args));
+            return;
+        }
 
         var window = new MainWindow();
         MainWindow = window;

@@ -757,6 +757,34 @@ public partial class MainViewModel : ObservableObject
 
     // ---- 実行処理 ----
 
+    /// <summary>最後の［実行］で読み込めた PR（入力した URL と PR 情報）。</summary>
+    private readonly List<(string Url, PrData Data)> _loaded = [];
+
+    /// <summary>
+    /// コマンドラインからの実行（<see cref="CommandLine"/>）。［実行］と同じ処理をし、
+    /// <paramref name="linkListPath"/> があれば読み込めた PR のレビュー議事録リンク集も書き出す。
+    /// </summary>
+    /// <returns>エラーがなければ true。</returns>
+    public async Task<bool> RunFromCommandLineAsync(string? linkListPath)
+    {
+        await RunAsync();
+        if (linkListPath is not null && _loaded.Count > 0)
+        {
+            var links = _loaded.Select(l => new ReviewLink(l.Data.Ref.PullRequestId, l.Data.Title, l.Data.Ref.Repository, l.Url)).ToList();
+            try
+            {
+                ReviewLinkListExporter.Save(linkListPath, links);
+                Log(LogLevel.Info, $"レビュー議事録リンク集を出力しました（{links.Count} 件）: {linkListPath}");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log(LogLevel.Error, $"レビュー議事録リンク集を保存できませんでした: {linkListPath}: {ex.Message}");
+            }
+        }
+
+        return !Logs.Any(l => l.Level == LogLevel.Error);
+    }
+
     /// <summary>
     /// PR を一括処理する。PR ごとにリポジトリ名で分類（ソース／仕様書／テスト）を決めて出力する。
     /// 1 件の PR・1 ファイルの失敗では止めず、認証エラーだけは全体を止める。
@@ -814,7 +842,8 @@ public partial class MainViewModel : ObservableObject
         Log(LogLevel.Info, $"=== 実行開始（{jobs.Count} 件）→ {options.OutputFolder}");
 
         int exported = 0, skipped = 0, errors = 0, warnings = 0;
-        var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        _loaded.Clear();
+        var done =new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             // ローカルリポジトリが指定されていれば、PR ごとに対応するものから git で取得し、取れないファイルだけ API で取得する
@@ -865,6 +894,7 @@ public partial class MainViewModel : ObservableObject
                     }
 
                     var data = await loader.LoadAsync(pr, ct);
+                    _loaded.Add((url, data));
                     if (options.CombinedCategories.Contains(category))
                     {
                         Log(LogLevel.Info, $"{tag}PR {pr.PullRequestId}: 読み込みました（変更ファイル {data.Changes.Count} 件。あとでまとめて出力します）");

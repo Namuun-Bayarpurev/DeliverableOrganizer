@@ -17,6 +17,14 @@ Azure DevOps の Pull Request（PR）の URL を入力するだけで、納品�
 dotnet run --project C:\MOON_WORK\01_Tools\DeliverableOrganizer
 ```
 
+### コマンドラインで実行（画面を出さない）
+
+```powershell
+DeliverableOrganizer.exe --urls <URL のファイル> --out <出力先> [--combine code,spec,test] [--local <ローカルリポジトリ>]... [--existing recreate|overwrite|skip] [--no-prinfo] [--links] [--log <ログ>]
+```
+
+［実行］と同じ出力をして終わる（`CommandLine.cs`）。`--links` で出力先に「レビュー議事録リンク集.xlsx」も出す。ログは `--log`（既定 `%TEMP%\DeliverableOrganizer_cli.log`）に書く。PAT は画面と同じ（資格情報マネージャー → `AZDO_PAT`）。settings.json は読み書きしない。終了コードは 0（エラーなし）／1（エラーあり）／2（引数が正しくない）。
+
 ビルドのみの場合は `dotnet build`。.NET 8 SDK が必要。Visual Studio では `DeliverableOrganizer.sln`（本体とテスト）を開く。
 
 PR 情報の取得には、対象リポジトリの読み取り権限（Code: Read）を持つ PAT が要る。画面の PAT 欄に入れるか、環境変数 `AZDO_PAT` に設定しておく（画面の入力が優先）。
