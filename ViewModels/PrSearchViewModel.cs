@@ -94,21 +94,33 @@ public partial class PrSearchViewModel : ObservableObject
     [ObservableProperty]
     private PrTimeBase _timeBase = PrTimeBase.Created;
 
+    // ---- 状態（複数選べる） ----
+
+    /// <summary>状態: 完了。</summary>
     [ObservableProperty]
-    private PrStatusFilter _status = PrStatusFilter.Completed;
+    private bool _statusCompleted = true;
+
+    /// <summary>状態: アクティブ。</summary>
+    [ObservableProperty]
+    private bool _statusActive;
+
+    /// <summary>状態: 破棄。</summary>
+    [ObservableProperty]
+    private bool _statusAbandoned;
+
+    /// <summary>選んだ状態（完了・アクティブ・破棄の順）。</summary>
+    public IReadOnlyList<PrStatusFilter> GetStatuses() =>
+        new (bool Selected, PrStatusFilter Status)[]
+        {
+            (StatusCompleted, PrStatusFilter.Completed),
+            (StatusActive, PrStatusFilter.Active),
+            (StatusAbandoned, PrStatusFilter.Abandoned),
+        }.Where(s => s.Selected).Select(s => s.Status).ToList();
 
     public IReadOnlyList<ChoiceOption<PrTimeBase>> TimeBaseOptions { get; } =
     [
         new(PrTimeBase.Created, "作成日"),
         new(PrTimeBase.Closed, "完了日"),
-    ];
-
-    public IReadOnlyList<ChoiceOption<PrStatusFilter>> StatusOptions { get; } =
-    [
-        new(PrStatusFilter.Completed, "完了"),
-        new(PrStatusFilter.Active, "アクティブ"),
-        new(PrStatusFilter.Abandoned, "破棄"),
-        new(PrStatusFilter.All, "すべて"),
     ];
 
     /// <summary>検索結果（PR 一覧）。</summary>
@@ -119,7 +131,7 @@ public partial class PrSearchViewModel : ObservableObject
         Results.Where(r => r.IsChecked && !r.IsError).Select(r => r.Url).ToList();
 
     public PrSearchCriteria ToCriteria() =>
-        new(Organization.Trim(), Project.Trim(), Author.Trim(), From, To, TimeBase, Status, GetRepositories());
+        new(Organization.Trim(), Project.Trim(), Author.Trim(), From, To, TimeBase, GetStatuses(), GetRepositories());
 
     // 候補（ItemsSource）を入れ替えると、編集できるコンボボックスは入力中の文字を消すことがあるので戻す
 

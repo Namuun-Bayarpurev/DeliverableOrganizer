@@ -78,12 +78,40 @@ public static class PrSearch
             return "期間の開始日が終了日より後になっています。";
         }
 
-        if (criteria.TimeBase == PrTimeBase.Closed && criteria.Status == PrStatusFilter.Active)
+        if (criteria.Statuses.Count == 0)
+        {
+            return "状態を 1 つ以上選んでください。";
+        }
+
+        if (criteria.TimeBase == PrTimeBase.Closed && criteria.Statuses.All(s => s == PrStatusFilter.Active))
         {
             return "アクティブな PR には完了日がありません。基準を「作成日」にするか、状態を変えてください。";
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 選んだ状態を API に渡す状態にする（API は 1 回に 1 つしか指定できないので、状態ごとに検索する）。
+    /// 完了・アクティブ・破棄の 3 つとも選んだときは all で 1 回にする。
+    /// 基準が完了日のときは、完了日のないアクティブを除く。
+    /// </summary>
+    public static IReadOnlyList<PrStatusFilter> ToQueryStatuses(IReadOnlyList<PrStatusFilter> statuses, PrTimeBase timeBase)
+    {
+        var set = statuses.ToHashSet();
+        if (set.Contains(PrStatusFilter.All)
+            || (set.Contains(PrStatusFilter.Completed) && set.Contains(PrStatusFilter.Active) && set.Contains(PrStatusFilter.Abandoned)))
+        {
+            return [PrStatusFilter.All];
+        }
+
+        if (timeBase == PrTimeBase.Closed)
+        {
+            set.Remove(PrStatusFilter.Active);
+        }
+
+        // 並びは画面の順（完了・アクティブ・破棄）
+        return Enum.GetValues<PrStatusFilter>().Where(set.Contains).ToList();
     }
 
     /// <summary>
@@ -134,16 +162,20 @@ public static class PrSearch
         var (min, max) = ToTimeRange(criteria.From, criteria.To);
         string project = criteria.Project.Trim();
 
-        // リポジトリの指定がなければプロジェクト全体を 1 回で、あればリポジトリごとに検索する（上限もリポジトリごと）
+        // リポジトリの指定がなければプロジェクト全体を 1 回で、あればリポジトリごとに検索する。状態も状態ごとに検索する（上限もそれぞれ）
         IReadOnlyList<string?> repositories = criteria.Repositories is { Count: > 0 } named ? named : [null];
+        var statuses = ToQueryStatuses(criteria.Statuses, criteria.TimeBase);
         var all = new List<PrSummary>();
         bool truncated = false;
         foreach (var repository in repositories)
         {
-            var items = await client.SearchPullRequestsAsync(
-                organization, project, criteria.Status, criteria.TimeBase, min, max, MaxResults, ct, repository);
-            truncated |= items.Count >= MaxResults;
-            all.AddRange(items);
+            foreach (var status in statuses)
+            {
+                var items = await client.SearchPullRequestsAsync(
+                    organization, project, status, criteria.TimeBase, min, max, MaxResults, ct, repository);
+                truncated |= items.Count >= MaxResults;
+                all.AddRange(items);
+            }
         }
 
         return new PrSearchResult(Filter(all, criteria), truncated);

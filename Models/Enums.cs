@@ -57,7 +57,7 @@ public enum PrStatusFilter
     Active,
     /// <summary>破棄（abandoned）</summary>
     Abandoned,
-    /// <summary>すべて（all）</summary>
+    /// <summary>すべて（all）。画面では選べない（3 つとも選んだときと、作成者の候補の取得に使う）</summary>
     All,
 }
 

@@ -249,8 +249,12 @@
                                     <ComboBox x:Name="TimeBaseBox" Width="90" ItemsSource="{Binding TimeBaseOptions}"
                                               DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TimeBase}" />
                                     <TextBlock Text="状態" VerticalAlignment="Center" Margin="16,0,6,0" />
-                                    <ComboBox x:Name="StatusBox" Width="110" ItemsSource="{Binding StatusOptions}"
-                                              DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Status}" />
+                                    <CheckBox x:Name="StatusCompletedBox" Content="完了" VerticalAlignment="Center"
+                                              IsChecked="{Binding StatusCompleted}" ToolTip="複数選べます" />
+                                    <CheckBox x:Name="StatusActiveBox" Content="アクティブ" VerticalAlignment="Center" Margin="10,0,0,0"
+                                              IsChecked="{Binding StatusActive}" ToolTip="複数選べます" />
+                                    <CheckBox x:Name="StatusAbandonedBox" Content="破棄" VerticalAlignment="Center" Margin="10,0,0,0"
+                                              IsChecked="{Binding StatusAbandoned}" ToolTip="複数選べます" />
                                 </StackPanel>
                             </DockPanel>
                         </Grid>
