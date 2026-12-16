@@ -7,7 +7,9 @@ namespace DeliverableOrganizer.Services;
 /// まとめて出力。分類ごとに、PR フォルダに分けず全 PR の変更を 1 つにまとめて書き出す（_PR情報.txt は書かない）。
 /// <list type="bullet">
 /// <item>コード：<c>&lt;出力先&gt;\コード\before\{リポジトリ}</c> に修正前、<c>after\{リポジトリ}</c> に修正後</item>
-/// <item>仕様書・テスト：<c>&lt;出力先&gt;\仕様書（またはデバッグ）\{リポジトリ}</c> に修正後</item>
+/// <item>仕様書：<c>&lt;出力先&gt;\仕様書</c> の直下に修正後。リポジトリのフォルダは作らず、先頭の <c>Contents</c> フォルダも外す
+/// （<c>/Contents/Project/a.md</c> → <c>仕様書\Project\a.md</c>）</item>
+/// <item>テスト：<c>&lt;出力先&gt;\デバッグ\{リポジトリ}</c> に修正後</item>
 /// </list>
 /// 同じファイルを複数の PR が変更していれば、修正後は最後の PR、修正前は最初の PR のものを使う。
 /// PR の先後は完了日で決める（未完了の PR は完了した PR の後で、最後のコミット日時の順）。
@@ -17,6 +19,9 @@ public sealed class CombinedExporter(IContentSource source, Action<LogLevel, str
 {
     private const string BeforeFolder = "before";
     private const string AfterFolder = "after";
+
+    /// <summary>仕様書のリポジトリで本文を置いているフォルダ。仕様書をまとめて出力するときは外す。</summary>
+    private const string SpecContentsFolder = "Contents";
 
     /// <summary>1 つの分類の PR をまとめて書き出す。1 ファイルの失敗は警告にして続ける。</summary>
     /// <inheritdoc cref="CodeExporter.ExportAsync" path="/exception"/>
@@ -29,8 +34,14 @@ public sealed class CombinedExporter(IContentSource source, Action<LogLevel, str
             log(LogLevel.Warning, $"{CategoryFolder(category)}: まとめて出力する変更ファイルがありません");
         }
 
-        // C6 既存フォルダの扱いは、まとめて出力するフォルダ（before／after、またはリポジトリのフォルダ）ごとに行う
-        var targets = TargetFolders(category, prs).Select(f => Path.Combine(root, f)).Where(Directory.Exists).ToList();
+        // 仕様書はリポジトリのフォルダを作らないので、別のリポジトリの同じパスは同じ出力先になる（あとのものが残る）
+        foreach (var dup in jobs.Where(_ => category == Category.Spec).GroupBy(j => j.Job.OutputPath, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        {
+            log(LogLevel.Warning, $"{CategoryFolder(category)}: {dup.Key} は複数のリポジトリ（{string.Join("、", dup.Select(j => j.Pr.Repository))}）にあり、1 つしか出力されません");
+        }
+
+        // C6 既存フォルダの扱いは、まとめて出力するフォルダ（before／after、リポジトリのフォルダ、または仕様書の直下に書くフォルダ・ファイル）ごとに行う
+        var targets = TargetFolders(category, prs, jobs).Select(f => Path.Combine(root, f)).Where(p => Directory.Exists(p) || File.Exists(p)).ToList();
         if (targets.Count > 0)
         {
             switch (options.ExistingFolder)
@@ -39,7 +50,20 @@ public sealed class CombinedExporter(IContentSource source, Action<LogLevel, str
                     log(LogLevel.Info, $"{CategoryFolder(category)}: フォルダが既にあるためスキップしました（{string.Join("、", targets)}）");
                     return new ExportResult(root, 0, 0, Skipped: true);
                 case ExistingFolderMode.Recreate:
-                    targets.ForEach(CodeExporter.DeleteFolder);
+                    foreach (var target in targets)
+                    {
+                        if (File.Exists(target))
+                        {
+                            File.SetAttributes(target, FileAttributes.Normal);
+                            File.Delete(target);
+                        }
+                        else
+                        {
+                            CodeExporter.DeleteFolder(target);
+                        }
+                    }
+
+
                     break;
             }
         }
@@ -58,11 +82,24 @@ public sealed class CombinedExporter(IContentSource source, Action<LogLevel, str
         _ => throw new ArgumentOutOfRangeException(nameof(category)),
     };
 
-    /// <summary>分類フォルダの中で、まとめて出力するフォルダ（コードは before／after、仕様書・テストはリポジトリ名）。</summary>
-    public static IReadOnlyList<string> TargetFolders(Category category, IEnumerable<PrData> prs) =>
-        category == Category.Source
-            ? [BeforeFolder, AfterFolder]
-            : prs.Select(p => p.Ref.Repository).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    /// <summary>
+    /// 分類フォルダの中で、まとめて出力するフォルダ（コードは before／after、テストはリポジトリ名、
+    /// 仕様書は直下に書くフォルダ・ファイル。PR フォルダなどほかのものは対象にしない）。
+    /// </summary>
+    public static IReadOnlyList<string> TargetFolders(Category category, IEnumerable<PrData> prs, IEnumerable<(PrRef Pr, ExportJob Job)> jobs) => category switch
+    {
+        Category.Source => [BeforeFolder, AfterFolder],
+        Category.Spec => jobs.Select(j => j.Job.OutputPath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault())
+            .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+        _ => prs.Select(p => p.Ref.Repository).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+    };
+
+    /// <summary>仕様書をまとめて出力するときのパス。先頭の Contents フォルダを外す（/Contents/Project/a.md → /Project/a.md）。</summary>
+    public static string SpecOutputPath(string repoPath)
+    {
+        string prefix = "/" + SpecContentsFolder + "/";
+        return repoPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? repoPath[(prefix.Length - 1)..] : repoPath;
+    }
 
     /// <summary>PR の先後。完了した PR を完了日の順に並べ、その後に未完了の PR を最後のコミット日時の順に並べる。</summary>
     public static IReadOnlyList<PrData> Order(IEnumerable<PrData> prs) =>
@@ -91,7 +128,12 @@ public sealed class CombinedExporter(IContentSource source, Action<LogLevel, str
         foreach (var pr in Order(prs))
         {
             string repository = pr.Ref.Repository;
-            string afterFolder = category == Category.Source ? Path.Combine(AfterFolder, repository) : repository;
+            string afterFolder = category switch
+            {
+                Category.Source => Path.Combine(AfterFolder, repository),
+                Category.Spec => "",
+                _ => repository,
+            };
             foreach (var change in pr.Changes)
             {
                 string? oldPath = change.ChangeType switch
@@ -120,7 +162,8 @@ public sealed class CombinedExporter(IContentSource source, Action<LogLevel, str
                 }
 
                 bool written = change.ChangeType != ChangeType.Delete && (category == Category.Source || PathPattern.IsMatch(change.Path, patterns));
-                after[Key(repository, change.Path)] = written ? (pr.Ref, new ExportJob(pr.HeadSha, change.Path, afterFolder)) : null;
+                string? localPath = category == Category.Spec ? SpecOutputPath(change.Path) : null;
+                after[Key(repository, change.Path)] = written ? (pr.Ref, new ExportJob(pr.HeadSha, change.Path, afterFolder, localPath)) : null;
             }
         }
 

@@ -989,7 +989,12 @@ public partial class MainViewModel : ObservableObject
             var categoryNode = root.Add(CategoryFolderName(group.Key));
             if (GetCombinedCategories().Contains(group.Key))
             {
-                // まとめて出力：PR フォルダは作らず、リポジトリごとのフォルダにまとめる
+                // まとめて出力：PR フォルダは作らず、リポジトリごとのフォルダにまとめる（仕様書はリポジトリのフォルダも作らず直下に出す）
+                if (group.Key == Category.Spec)
+                {
+                    continue;
+                }
+
                 var repositories = group.Select(p => p.Pr!.Repository).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 List<TreeNode> parents = group.Key == Category.Source ? [categoryNode.Add("before"), categoryNode.Add("after")] : [categoryNode];
                 foreach (var parent in parents)

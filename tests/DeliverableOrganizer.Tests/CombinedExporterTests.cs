@@ -96,6 +96,7 @@ public sealed class CombinedExporterTests : IDisposable
         Assert.Equal("head30:/src/a.cs", Read("コード", "after", "CommonFramework", "src", "a.cs"));
 
         Assert.Equal(7, result.Files);
+        Assert.Empty(_logs.Where(l => l.Level == LogLevel.Warning));
         Assert.False(Directory.Exists(Path.Combine(_out, "コード", "Pull Request 10")));
         Assert.False(File.Exists(Path.Combine(_out, "コード", PrInfoWriter.FileName)));
     }
@@ -135,7 +136,7 @@ public sealed class CombinedExporterTests : IDisposable
     }
 
     [Fact]
-    public async Task 仕様書は最後に修正したPRの版をリポジトリのフォルダにまとめる()
+    public async Task 仕様書は最後に修正したPRの版をリポジトリのフォルダを作らず仕様書の直下にまとめる()
     {
         // PR A が仕様書 1 を修正、その後 PR B も仕様書 1 を修正 → PR B の仕様書 1
         var prs = new[]
@@ -146,10 +147,63 @@ public sealed class CombinedExporterTests : IDisposable
 
         await Create().ExportAsync(Category.Spec, prs, Options(specPatterns: ["*.xlsx"]), CancellationToken.None);
 
-        Assert.Equal("head200:/docs/仕様書1.xlsx", Read("仕様書", "NEX_Doc", "docs", "仕様書1.xlsx"));
-        Assert.Equal("head100:/docs/仕様書2.xlsx", Read("仕様書", "NEX_Doc", "docs", "仕様書2.xlsx"));
-        Assert.Null(Read("仕様書", "NEX_Doc", "docs", "memo.txt"));
-        Assert.False(Directory.Exists(Path.Combine(_out, "仕様書", "NEX_Doc", "before")));
+        Assert.Equal("head200:/docs/仕様書1.xlsx", Read("仕様書", "docs", "仕様書1.xlsx"));
+        Assert.Equal("head100:/docs/仕様書2.xlsx", Read("仕様書", "docs", "仕様書2.xlsx"));
+        Assert.Null(Read("仕様書", "docs", "memo.txt"));
+        Assert.False(Directory.Exists(Path.Combine(_out, "仕様書", "NEX_Doc")));
+    }
+
+    [Fact]
+    public async Task 仕様書は先頭のContentsフォルダを外し_複数のリポジトリを同じ階層に出す()
+    {
+        var prs = new[]
+        {
+            Pr("CommonFramework_Doc", 1, closedDay: 1, Edit("/Contents/Project/DS-120271_FS(Project).md"), Edit("/README.md")),
+            Pr("NEX_Doc", 2, closedDay: 2, Edit("/contents/Build/P-251111.md"), Edit("/Docs/Contents/a.md")),
+        };
+
+        await Create().ExportAsync(Category.Spec, prs, Options(), CancellationToken.None);
+
+        Assert.Equal("head1:/Contents/Project/DS-120271_FS(Project).md", Read("仕様書", "Project", "DS-120271_FS(Project).md"));
+        Assert.Equal("head1:/README.md", Read("仕様書", "README.md"));
+        Assert.Equal("head2:/contents/Build/P-251111.md", Read("仕様書", "Build", "P-251111.md"));
+
+        // 先頭以外の Contents は外さない
+        Assert.Equal("head2:/Docs/Contents/a.md", Read("仕様書", "Docs", "Contents", "a.md"));
+        Assert.Empty(_logs.Where(l => l.Level == LogLevel.Warning));
+    }
+
+    [Fact]
+    public async Task 仕様書で別のリポジトリの同じパスは警告を出す()
+    {
+        var prs = new[]
+        {
+            Pr("CommonFramework_Doc", 1, closedDay: 1, Edit("/Contents/a.md")),
+            Pr("NEX_Doc", 2, closedDay: 2, Edit("/Contents/a.md")),
+        };
+
+        await Create().ExportAsync(Category.Spec, prs, Options(), CancellationToken.None);
+
+        Assert.Contains(_logs, l => l.Level == LogLevel.Warning && l.Message.Contains("CommonFramework_Doc") && l.Message.Contains("NEX_Doc"));
+    }
+
+    [Fact]
+    public async Task 仕様書の削除して再作成は出力するフォルダ_ファイルだけを消し_PRフォルダは残す()
+    {
+        string stale = Path.Combine(_out, "仕様書", "Project", "stale.md");
+        string staleFile = Path.Combine(_out, "仕様書", "top.md");
+        string prFolder = Path.Combine(_out, "仕様書", "Pull Request 5");
+        Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
+        File.WriteAllText(stale, "old");
+        File.WriteAllText(staleFile, "old");
+        Directory.CreateDirectory(prFolder);
+
+        await Create().ExportAsync(Category.Spec, [Pr("NEX_Doc", 1, 1, Edit("/Contents/Project/a.md"), Edit("/Contents/top.md"))], Options(), CancellationToken.None);
+
+        Assert.False(File.Exists(stale));
+        Assert.Equal("head1:/Contents/top.md", Read("仕様書", "top.md"));
+        Assert.True(Directory.Exists(prFolder));
+        Assert.Equal("head1:/Contents/Project/a.md", Read("仕様書", "Project", "a.md"));
     }
 
     [Fact]
@@ -171,11 +225,11 @@ public sealed class CombinedExporterTests : IDisposable
     [Fact]
     public async Task 既存フォルダがありスキップならなにもしない()
     {
-        Directory.CreateDirectory(Path.Combine(_out, "仕様書", "NEX_Doc"));
+        Directory.CreateDirectory(Path.Combine(_out, "仕様書", "Project"));
 
-        var result = await Create().ExportAsync(Category.Spec, [Pr("NEX_Doc", 1, 1, Edit("/a.xlsx"))], Options(ExistingFolderMode.Skip), CancellationToken.None);
+        var result = await Create().ExportAsync(Category.Spec, [Pr("NEX_Doc", 1, 1, Edit("/Contents/Project/a.xlsx"))], Options(ExistingFolderMode.Skip), CancellationToken.None);
 
         Assert.True(result.Skipped);
-        Assert.Null(Read("仕様書", "NEX_Doc", "a.xlsx"));
+        Assert.Null(Read("仕様書", "Project", "a.xlsx"));
     }
 }

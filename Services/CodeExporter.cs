@@ -14,7 +14,12 @@ public sealed record ExportResult(string Folder, int Files, int Warnings, bool S
 /// <param name="Sha">取得するコミット</param>
 /// <param name="RepoPath">リポジトリ内パス</param>
 /// <param name="SubFolder">PR フォルダ内の出力先（before／after。PR フォルダ直下なら空文字）</param>
-public readonly record struct ExportJob(string Sha, string RepoPath, string SubFolder);
+/// <param name="LocalPath"><paramref name="SubFolder"/> の下に書くときのパス（/ 区切り）。null ならリポジトリ内パスのまま</param>
+public readonly record struct ExportJob(string Sha, string RepoPath, string SubFolder, string? LocalPath = null)
+{
+    /// <summary><paramref name="SubFolder"/> の下に書くときのパス（/ 区切り）。</summary>
+    public string OutputPath => LocalPath ?? RepoPath;
+}
 
 /// <summary>
 /// F1 ソースの整理。<c>&lt;出力先&gt;\コード\Pull Request {id}\before</c>／<c>after</c> に、リポジトリ内のフォルダ構成のまま書き出す。
@@ -103,7 +108,7 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
             var (pr, job) = item;
             try
             {
-                string dest = ToLocalPath(Path.Combine(root, job.SubFolder), job.RepoPath);
+                string dest = ToLocalPath(Path.Combine(root, job.SubFolder), job.OutputPath);
                 byte[] content = await source.GetAsync(pr, job.Sha, job.RepoPath, token);
 
                 // 取得できたファイルは中止されても書き終える
