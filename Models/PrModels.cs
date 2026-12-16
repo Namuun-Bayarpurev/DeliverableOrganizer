@@ -79,6 +79,7 @@ public sealed record PrSummary(
 /// <param name="Author">作成者（表示名またはメールアドレスの一部。空なら全員）</param>
 /// <param name="From">期間の開始日（その日を含む。<see langword="null"/> なら指定なし）</param>
 /// <param name="To">期間の終了日（その日を含む。<see langword="null"/> なら指定なし）</param>
+/// <param name="Statuses">状態（複数可）</param>
 /// <param name="Repositories">リポジトリ名（空・<see langword="null"/> ならプロジェクト内の全リポジトリ）</param>
 public sealed record PrSearchCriteria(
     string Organization,
@@ -87,5 +88,5 @@ public sealed record PrSearchCriteria(
     DateTime? From,
     DateTime? To,
     PrTimeBase TimeBase,
-    PrStatusFilter Status,
+    IReadOnlyList<PrStatusFilter> Statuses,
     IReadOnlyList<string>? Repositories = null);

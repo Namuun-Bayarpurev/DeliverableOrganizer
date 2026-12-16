@@ -35,8 +35,8 @@ public class PrSearchTests
 
     private static PrSearchCriteria Criteria(
         string author = "", DateTime? from = null, DateTime? to = null,
-        PrTimeBase timeBase = PrTimeBase.Created, PrStatusFilter status = PrStatusFilter.Completed) =>
-        new("Org", "Proj", author, from, to, timeBase, status);
+        PrTimeBase timeBase = PrTimeBase.Created, params PrStatusFilter[] statuses) =>
+        new("Org", "Proj", author, from, to, timeBase, statuses.Length == 0 ? [PrStatusFilter.Completed] : statuses);
 
     [Theory]
     [InlineData("Sysmac", "https://dev.azure.com/Sysmac")]
@@ -68,7 +68,11 @@ public class PrSearchTests
         Assert.Contains("組織", PrSearch.Validate(Criteria() with { Organization = "" }));
         Assert.Contains("プロジェクト", PrSearch.Validate(Criteria() with { Project = " " }));
         Assert.Contains("開始日", PrSearch.Validate(Criteria(from: new DateTime(2026, 11, 30), to: new DateTime(2026, 11, 1))));
-        Assert.Contains("完了日", PrSearch.Validate(Criteria(timeBase: PrTimeBase.Closed, status: PrStatusFilter.Active)));
+        Assert.Contains("完了日", PrSearch.Validate(Criteria(timeBase: PrTimeBase.Closed, statuses: PrStatusFilter.Active)));
+        Assert.Contains("状態", PrSearch.Validate(Criteria() with { Statuses = [] }));
+
+        // 基準が完了日でも、アクティブ以外も選んでいれば正しい
+        Assert.Null(PrSearch.Validate(Criteria(timeBase: PrTimeBase.Closed, statuses: [PrStatusFilter.Active, PrStatusFilter.Abandoned])));
 
         // 開始日と終了日が同じ日は正しい
         Assert.Null(PrSearch.Validate(Criteria(from: new DateTime(2026, 11, 1), to: new DateTime(2026, 11, 1))));
@@ -157,7 +161,8 @@ public class PrSearchTests
             """));
 
         var result = await PrSearch.SearchAsync(client, new PrSearchCriteria(
-            "https://dev.azure.com/Org/", "My Proj", "", new DateTime(2026, 11, 1), new DateTime(2026, 11, 30), PrTimeBase.Created, PrStatusFilter.All));
+            "https://dev.azure.com/Org/", "My Proj", "", new DateTime(2026, 11, 1), new DateTime(2026, 11, 30), PrTimeBase.Created,
+            [PrStatusFilter.Completed, PrStatusFilter.Active, PrStatusFilter.Abandoned]));
 
         var request = Assert.Single(handler.Requests).RequestUri!;
         Assert.StartsWith("https://dev.azure.com/Org/My%20Proj/_apis/git/pullrequests?", request.AbsoluteUri);
@@ -195,7 +200,7 @@ public class PrSearchTests
             return Json($$$"""{"value":[{{{string.Join(",", items)}}}]}""");
         });
 
-        var result = await PrSearch.SearchAsync(client, Criteria(status: PrStatusFilter.Completed));
+        var result = await PrSearch.SearchAsync(client, Criteria(statuses: PrStatusFilter.Completed));
 
         Assert.Equal(2, handler.Requests.Count);
         Assert.Contains("$skip=0", handler.Requests[0].RequestUri!.Query);
@@ -206,6 +211,36 @@ public class PrSearchTests
             Assert.DoesNotContain("queryTimeRangeType", r.RequestUri.Query);
         });
         Assert.Equal(501, result.Items.Count);
+    }
+
+    [Theory]
+    [InlineData(PrTimeBase.Created, new[] { PrStatusFilter.Completed }, new[] { PrStatusFilter.Completed })]
+    [InlineData(PrTimeBase.Created, new[] { PrStatusFilter.Abandoned, PrStatusFilter.Completed }, new[] { PrStatusFilter.Completed, PrStatusFilter.Abandoned })]
+    [InlineData(PrTimeBase.Created, new[] { PrStatusFilter.Completed, PrStatusFilter.Active, PrStatusFilter.Abandoned }, new[] { PrStatusFilter.All })]
+    [InlineData(PrTimeBase.Closed, new[] { PrStatusFilter.Active, PrStatusFilter.Abandoned }, new[] { PrStatusFilter.Abandoned })]
+    [InlineData(PrTimeBase.Closed, new[] { PrStatusFilter.Completed, PrStatusFilter.Active, PrStatusFilter.Abandoned }, new[] { PrStatusFilter.All })]
+    public void 選んだ状態を_API_に渡す状態にする(PrTimeBase timeBase, PrStatusFilter[] selected, PrStatusFilter[] expected)
+    {
+        Assert.Equal(expected, PrSearch.ToQueryStatuses(selected, timeBase));
+    }
+
+    [Fact]
+    public async Task 状態を複数選ぶと状態ごとに検索してまとめる()
+    {
+        var (client, handler) = Create(r =>
+        {
+            bool abandoned = r.RequestUri!.Query.Contains("status=abandoned");
+            int id = abandoned ? 2 : 1;
+            string status = abandoned ? "abandoned" : "completed";
+            return Json($$$"""{"value":[{"pullRequestId":{{{id}}},"status":"{{{status}}}","creationDate":"2026-11-0{{{id}}}T01:00:00Z","createdBy":{"displayName":"A"},"repository":{"name":"R"}}]}""");
+        });
+
+        var result = await PrSearch.SearchAsync(client, Criteria(statuses: [PrStatusFilter.Completed, PrStatusFilter.Abandoned]));
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Contains("searchCriteria.status=completed", handler.Requests[0].RequestUri!.Query);
+        Assert.Contains("searchCriteria.status=abandoned", handler.Requests[1].RequestUri!.Query);
+        Assert.Equal([2, 1], result.Items.Select(p => p.Ref.PullRequestId));
     }
 
     [Fact]
