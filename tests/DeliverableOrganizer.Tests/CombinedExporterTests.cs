@@ -96,7 +96,7 @@ public sealed class CombinedExporterTests : IDisposable
         Assert.Equal("head30:/src/a.cs", Read("コード", "after", "CommonFramework", "src", "a.cs"));
 
         Assert.Equal(7, result.Files);
-        Assert.Empty(_logs.Where(l => l.Level == LogLevel.Warning));
+        Assert.DoesNotContain(_logs, l => l.Level == LogLevel.Warning);
         Assert.False(Directory.Exists(Path.Combine(_out, "コード", "Pull Request 10")));
         Assert.False(File.Exists(Path.Combine(_out, "コード", PrInfoWriter.FileName)));
     }
@@ -170,7 +170,7 @@ public sealed class CombinedExporterTests : IDisposable
 
         // 先頭以外の Contents は外さない
         Assert.Equal("head2:/Docs/Contents/a.md", Read("仕様書", "Docs", "Contents", "a.md"));
-        Assert.Empty(_logs.Where(l => l.Level == LogLevel.Warning));
+        Assert.DoesNotContain(_logs, l => l.Level == LogLevel.Warning);
     }
 
     [Fact]
