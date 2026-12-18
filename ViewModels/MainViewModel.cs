@@ -228,6 +228,10 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _writePrInfo = true;
 
+    /// <summary>コードを PR ごとに zip にする（まとめて出力するときは使わない）。</summary>
+    [ObservableProperty]
+    private bool _zipCode = true;
+
     public IReadOnlyList<ExistingFolderOption> ExistingFolderOptions { get; } =
     [
         new(ExistingFolderMode.Overwrite, "上書き"),
@@ -817,6 +821,7 @@ public partial class MainViewModel : ObservableObject
             SpecPatterns = PrInputViewModel.SplitPatterns(Input.SpecPatterns),
             TestPatterns = PrInputViewModel.SplitPatterns(Input.TestPatterns),
             WritePrInfo = WritePrInfo,
+            ZipCode = ZipCode,
             ExistingFolder = ExistingFolder,
             CombinedCategories = GetCombinedCategories(),
         };
@@ -1037,6 +1042,12 @@ public partial class MainViewModel : ObservableObject
 
             foreach (var (_, pr) in group)
             {
+                if (group.Key == Category.Source && ZipCode)
+                {
+                    categoryNode.Add($"Pull Request {pr!.PullRequestId}.zip", isFolder: false);
+                    continue;
+                }
+
                 var prNode = categoryNode.Add($"Pull Request {pr!.PullRequestId}");
                 if (group.Key == Category.Source)
                 {

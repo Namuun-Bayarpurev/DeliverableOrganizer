@@ -43,6 +43,9 @@ public sealed class ExportOptions
     public IReadOnlyList<string> SpecPatterns { get; init; } = [];
     public IReadOnlyList<string> TestPatterns { get; init; } = [];
     public bool WritePrInfo { get; init; } = true;
+
+    /// <summary>コードを PR ごとに zip にする（<c>コード\Pull Request {id}.zip</c>。中は <c>Pull Request {id}\before</c>・<c>after</c>）。まとめて出力には使わない。</summary>
+    public bool ZipCode { get; init; }
     public ExistingFolderMode ExistingFolder { get; init; } = ExistingFolderMode.Recreate;
 
     /// <summary>まとめて出力する分類（PR フォルダに分けず、分類ごとに 1 つにまとめる）。</summary>

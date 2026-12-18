@@ -43,9 +43,14 @@ public sealed class PrInputTests
 
         var root = Assert.Single(dialogs.Shown!.Roots);
         Assert.Equal(["（URL 不正）not a url", "コード", "仕様書", "デバッグ", "_log"], root.Children.Select(c => c.Name));
-        Assert.Equal(["before", "after"], root.Children[1].Children.Single().Children.Select(c => c.Name));
+        Assert.Equal("Pull Request 1.zip", root.Children[1].Children.Single().Name);
         Assert.Equal("Pull Request 2", root.Children[2].Children.Single().Name);
         Assert.Equal("Pull Request 3", root.Children[3].Children.Single().Name);
+
+        // zip にしなければ before／after のフォルダ
+        vm.ZipCode = false;
+        vm.PreviewCommand.Execute(null);
+        Assert.Equal(["before", "after"], dialogs.Shown!.Roots.Single().Children[1].Children.Single().Children.Select(c => c.Name));
     }
 
     private sealed class PreviewDialogs : IDialogService

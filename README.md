@@ -20,7 +20,7 @@ dotnet run --project C:\MOON_WORK\01_Tools\DeliverableOrganizer
 ### コマンドラインで実行（画面を出さない）
 
 ```powershell
-DeliverableOrganizer.exe --urls <URL のファイル> --out <出力先> [--combine code,spec,test] [--local <ローカルリポジトリ>]... [--existing recreate|overwrite|skip] [--no-prinfo] [--links] [--log <ログ>]
+DeliverableOrganizer.exe --urls <URL のファイル> --out <出力先> [--combine code,spec,test] [--local <ローカルリポジトリ>]... [--existing recreate|overwrite|skip] [--no-prinfo] [--no-zip] [--links] [--log <ログ>]
 ```
 
 ［実行］と同じ出力をして終わる（`CommandLine.cs`）。`--links` で出力先に「レビュー議事録リンク集.xlsx」も出す。ログは `--log`（既定 `%TEMP%\DeliverableOrganizer_cli.log`）に書く。PAT は画面と同じ（資格情報マネージャー → `AZDO_PAT`）。settings.json は読み書きしない。終了コードは 0（エラーなし）／1（エラーあり）／2（引数が正しくない）。
@@ -111,6 +111,7 @@ DeliverableOrganizer/
 | 8 | 対象パターン | 実装済み（仕様書用・テスト用の 2 つ。_Doc・_Test のリポジトリの PR に使う） |
 | 9 | 出力範囲 | 不要のため削除（テストも PR の変更分だけを出力する。「PR 時点の全テスト仕様書」は作らない） |
 | 10 | _PR情報.txt を出力 | 実装済み（既定 ON） |
+| 10'' | コードを zip に | 実装済み（既定 ON）。コードを PR ごとに `コード\Pull Request {id}.zip` にする（zip の中は `Pull Request {id}\before`・`after`。_PR情報.txt を出力するときはそれも入る）。PR フォルダは残さない。既存の zip は既存フォルダと同じ扱い（スキップなら残し、それ以外は作り直す）。まとめて出力するときは zip にしない。コマンドラインでは `--no-zip` で zip にしない |
 | 10' | まとめて出力 | 実装済み。コード・仕様書・デバッグごとにチェックする（既定 OFF）。チェックした分類は PR フォルダに分けず、コードは `コード\before\{リポジトリ}`（修正前）・`コード\after\{リポジトリ}`（修正後）、仕様書は `仕様書` の直下に修正後を出す（リポジトリのフォルダは作らず、先頭の `Contents` フォルダも外す。例：`/Contents/Project/a.md` → `仕様書\Project\a.md`。別のリポジトリに同じパスがあれば 1 つしか出ないので警告をログに出す）、デバッグは `デバッグ\{リポジトリ}` に修正後を出す。同じファイルを複数の PR が変更していれば、修正後は最後の PR、修正前は最初の PR のもの（最初の PR で追加したファイルは修正前を出さない。最後の PR で削除・名前変更したファイルは修正後を出さない）。PR の先後は完了日（未完了の PR はその後で、最後のコミット日時の順）。_PR情報.txt は出さない。既存フォルダの扱いは before／after（デバッグはリポジトリのフォルダ、仕様書は直下に書くフォルダ・ファイル）ごとで、PR フォルダは消さない |
 | 11 | 既存フォルダ | 実装済み（上書き／削除して再作成／スキップ、既定は削除して再作成） |
 | 12 | ［プレビュー］ | 実装済み。ツリーはカテゴリ／PR フォルダまで（変更ファイルは未表示） |
@@ -160,6 +161,7 @@ DeliverableOrganizer/
   - 修正＝両方、追加＝after のみ、削除＝before のみ、名前変更＝旧パスで before／新パスで after
 - [x] `DocumentExporter`（F2・F3）：修正後のファイルを PR フォルダ直下に出力（削除ファイルは出力しない。名前変更は新しいパスで出力）
   - 仕様書 → `仕様書\`、テスト → `デバッグ\`
+  - 仕様書は先頭の `Contents` フォルダを外す（`/Contents/MVE/a.docx` → `仕様書\Pull Request {id}\MVE\a.docx`。まとめて出力と同じ）
   - 対象パターン（カンマ区切り。空欄なら変更ファイルすべて）で絞り込み。`PathPattern` の規則：
     - `/` を含まない（`*.xlsx`）→ ファイル名と比べる
     - `/` で終わる（`/テスト仕様書/`）→ そのフォルダの下にあれば一致

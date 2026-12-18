@@ -1,4 +1,5 @@
 using System.IO;
+using System.IO.Compression;
 using DeliverableOrganizer.Models;
 
 namespace DeliverableOrganizer.Services;
@@ -24,6 +25,7 @@ public readonly record struct ExportJob(string Sha, string RepoPath, string SubF
 /// <summary>
 /// F1 ソースの整理。<c>&lt;出力先&gt;\コード\Pull Request {id}\before</c>／<c>after</c> に、リポジトリ内のフォルダ構成のまま書き出す。
 /// 修正＝両方、追加＝after のみ、削除＝before のみ、名前変更＝旧パスで before／新パスで after。
+/// <see cref="ExportOptions.ZipCode"/> なら PR フォルダを <c>Pull Request {id}.zip</c> にする。
 /// </summary>
 /// <param name="log">ログ出力。複数スレッドから呼ばれる。</param>
 public sealed class CodeExporter(IContentSource source, Action<LogLevel, string> log)
@@ -34,7 +36,37 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
     /// <exception cref="AzureDevOpsException">認証エラー（<see cref="AzureDevOpsException.IsAuthError"/>）。処理全体を止めること。</exception>
     /// <exception cref="IOException">PR フォルダを作成・削除できない（ファイルを開いている等）。</exception>
     /// <exception cref="OperationCanceledException">中止された。取得済みのファイルは書き終えてから止まる。</exception>
-    public Task<ExportResult> ExportAsync(PrData pr, ExportOptions options, CancellationToken ct)
+    public async Task<ExportResult> ExportAsync(PrData pr, ExportOptions options, CancellationToken ct)
+    {
+        int id = pr.Ref.PullRequestId;
+        string zip = Path.Combine(options.OutputFolder, CategoryFolder, PrFolderName(options.PrFolderFormat, id) + ".zip");
+
+        // zip にするときは、既存の zip を既存フォルダと同じように扱う（上書きは作り直しと同じ）
+        if (options.ZipCode && File.Exists(zip))
+        {
+            if (options.ExistingFolder == ExistingFolderMode.Skip)
+            {
+                log(LogLevel.Info, $"PR {id}: zip が既にあるためスキップしました（{zip}）");
+                return new ExportResult(zip, 0, 0, Skipped: true);
+            }
+
+            File.SetAttributes(zip, FileAttributes.Normal);
+            File.Delete(zip);
+        }
+
+        var result = await ExportFilesAsync(source, log, pr, options, CategoryFolder, CreateJobs(pr), ct);
+        if (!options.ZipCode || result.Skipped)
+        {
+            return result;
+        }
+
+        // PR フォルダごと zip にして、PR フォルダは消す（zip を開くと Pull Request {id}\before・after）
+        ZipFile.CreateFromDirectory(result.Folder, zip, CompressionLevel.Optimal, includeBaseDirectory: true);
+        DeleteFolder(result.Folder);
+        return result with { Folder = zip };
+    }
+
+    private static List<ExportJob> CreateJobs(PrData pr)
     {
         var jobs = new List<ExportJob>();
         foreach (var change in pr.Changes)
@@ -54,7 +86,7 @@ public sealed class CodeExporter(IContentSource source, Action<LogLevel, string>
             }
         }
 
-        return ExportFilesAsync(source, log, pr, options, CategoryFolder, jobs, ct);
+        return jobs;
     }
 
     /// <summary>

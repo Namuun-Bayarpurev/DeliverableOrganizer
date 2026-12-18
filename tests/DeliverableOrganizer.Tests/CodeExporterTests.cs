@@ -74,6 +74,45 @@ public sealed class CodeExporterTests : IDisposable
         Assert.True(File.Exists(Path.Combine(PrFolder, "_PR情報.txt")));
     }
 
+    private string ZipPath => Path.Combine(_out, "コード", "Pull Request 42.zip");
+
+    private ExportOptions ZipOptions(ExistingFolderMode mode = ExistingFolderMode.Recreate) =>
+        new() { OutputFolder = _out, ExistingFolder = mode, WritePrInfo = false, ZipCode = true };
+
+    [Fact]
+    public async Task zipにするとPRフォルダごと圧縮しPRフォルダは残さない()
+    {
+        var data = Data(new FileChange("/src/日本語.cs", null, ChangeType.Edit), new FileChange("/src/add.cs", null, ChangeType.Add));
+
+        var result = await Create(new FakeSource()).ExportAsync(data, ZipOptions(), CancellationToken.None);
+
+        Assert.Equal(ZipPath, result.Folder);
+        Assert.Equal(3, result.Files);
+        Assert.False(Directory.Exists(PrFolder));
+        using var zip = System.IO.Compression.ZipFile.OpenRead(ZipPath);
+        Assert.Equal(
+            ["Pull Request 42/after/src/add.cs", "Pull Request 42/after/src/日本語.cs", "Pull Request 42/before/src/日本語.cs"],
+            zip.Entries.Where(e => e.Length > 0).Select(e => e.FullName.Replace('\\', '/')).Order(StringComparer.Ordinal));
+        using var reader = new StreamReader(zip.Entries.Single(e => e.FullName.Replace('\\', '/') == "Pull Request 42/before/src/日本語.cs").Open());
+        Assert.Equal("base:/src/日本語.cs", reader.ReadToEnd());
+    }
+
+    [Fact]
+    public async Task 既存のzipは作り直し_スキップなら残す()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ZipPath)!);
+        File.WriteAllText(ZipPath, "old");
+        var data = Data(new FileChange("/a.cs", null, ChangeType.Add));
+
+        var skip = await Create(new FakeSource()).ExportAsync(data, ZipOptions(ExistingFolderMode.Skip), CancellationToken.None);
+        Assert.True(skip.Skipped);
+        Assert.Equal("old", File.ReadAllText(ZipPath));
+
+        await Create(new FakeSource()).ExportAsync(data, ZipOptions(ExistingFolderMode.Overwrite), CancellationToken.None);
+        using var zip = System.IO.Compression.ZipFile.OpenRead(ZipPath);
+        Assert.Contains(zip.Entries, e => e.FullName.Replace('\\', '/') == "Pull Request 42/after/a.cs");
+    }
+
     [Fact]
     public async Task 取得できないファイルは警告にして残りを出力する()
     {

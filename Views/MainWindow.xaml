@@ -367,6 +367,8 @@
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <CheckBox Content="__PR情報.txt を出力" VerticalAlignment="Center" IsChecked="{Binding WritePrInfo}" />
+                <CheckBox Content="コードを zip に" VerticalAlignment="Center" Margin="12,0,0,0" IsChecked="{Binding ZipCode}"
+                          ToolTip="コードを PR ごとに コード\Pull Request {番号}.zip にします（中は Pull Request {番号}\before・after）。まとめて出力するときは zip にしません" />
                 <!-- まとめて出力：チェックした分類は PR フォルダに分けず、全 PR の変更を 1 つにまとめる -->
                 <TextBlock Text="まとめて出力" VerticalAlignment="Center" Margin="24,0,8,0"
                            ToolTip="チェックした分類は PR フォルダに分けず、全 PR の変更をまとめて出力します（同じファイルは、修正後は最後の PR、修正前は最初の PR のもの。先後は完了日）。_PR情報.txt は出力しません" />

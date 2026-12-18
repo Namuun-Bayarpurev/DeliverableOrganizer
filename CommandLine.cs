@@ -11,10 +11,11 @@ namespace DeliverableOrganizer;
 /// 画面を出さずに［実行］と同じ出力をする（コマンドライン）。
 /// <code>
 /// DeliverableOrganizer.exe --urls &lt;URL のファイル&gt; --out &lt;出力先&gt; [--combine code,spec,test] [--local &lt;ローカルリポジトリ&gt;]...
-///     [--existing recreate|overwrite|skip] [--no-prinfo] [--links] [--log &lt;ログ&gt;]
+///     [--existing recreate|overwrite|skip] [--no-prinfo] [--no-zip] [--links] [--log &lt;ログ&gt;]
 /// </code>
 /// <list type="bullet">
 /// <item>--links：出力先に「レビュー議事録リンク集.xlsx」も出す</item>
+/// <item>--no-zip：コードを PR ごとの zip にしない（既定は zip にする。画面の「コードを zip に」と同じ）</item>
 /// <item>--log：ログの保存先（既定は %TEMP%\DeliverableOrganizer_cli.log）。出力先には書かない</item>
 /// </list>
 /// PAT は画面と同じ（資格情報マネージャーに保存したもの → 環境変数 AZDO_PAT）。画面の設定（settings.json）は読み書きしない。
@@ -38,6 +39,7 @@ public static class CommandLine
                 OutputFolder = output,
                 LocalRepository = string.Join(Environment.NewLine, options.GetValueOrDefault("local") ?? []),
                 WritePrInfo = !options.ContainsKey("no-prinfo"),
+                ZipCode = !options.ContainsKey("no-zip"),
                 ExistingFolder = Enum.Parse<ExistingFolderMode>(options.GetValueOrDefault("existing")?.Single() ?? "recreate", ignoreCase: true),
             };
             foreach (var c in (options.GetValueOrDefault("combine")?.Single() ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -74,10 +76,10 @@ public static class CommandLine
         }
     }
 
-    /// <summary>「--名前 値」を読む。値のない --links・--no-prinfo は空のリストにする。--local は何度でも書ける。</summary>
+    /// <summary>「--名前 値」を読む。値のない --links・--no-prinfo・--no-zip は空のリストにする。--local は何度でも書ける。</summary>
     public static Dictionary<string, List<string>> Parse(string[] args)
     {
-        string[] flags = ["links", "no-prinfo"];
+        string[] flags = ["links", "no-prinfo", "no-zip"];
         string[] valued = ["urls", "out", "combine", "local", "existing", "log"];
         var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < args.Length; i++)

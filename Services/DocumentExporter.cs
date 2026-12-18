@@ -5,6 +5,7 @@ namespace DeliverableOrganizer.Services;
 /// <summary>
 /// F2 仕様書の整理・F3 テスト結果整理。PR で修正・追加・名前変更したファイルの修正後の版を、
 /// <c>&lt;出力先&gt;\仕様書（またはデバッグ）\Pull Request {id}</c> の直下にリポジトリ内のフォルダ構成のまま書き出す（before／after は作らない）。
+/// 仕様書は先頭の Contents フォルダを外す（<see cref="CombinedExporter.SpecOutputPath"/>。まとめて出力と同じ）。
 /// 削除したファイルは出力しない（_PR情報.txt には載る）。
 /// </summary>
 /// <param name="log">ログ出力。複数スレッドから呼ばれる。</param>
@@ -28,7 +29,7 @@ public sealed class DocumentExporter(IContentSource source, Action<LogLevel, str
 
         var jobs = pr.Changes
             .Where(c => c.ChangeType != ChangeType.Delete && PathPattern.IsMatch(c.Path, patterns))
-            .Select(c => new ExportJob(pr.HeadSha, c.Path, SubFolder: ""))
+            .Select(c => new ExportJob(pr.HeadSha, c.Path, SubFolder: "", category == Category.Spec ? CombinedExporter.SpecOutputPath(c.Path) : null))
             .ToList();
         if (jobs.Count == 0)
         {

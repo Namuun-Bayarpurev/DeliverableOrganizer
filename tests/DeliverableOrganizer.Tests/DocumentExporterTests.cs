@@ -84,6 +84,22 @@ public sealed class DocumentExporterTests : IDisposable
     }
 
     [Fact]
+    public async Task 仕様書は先頭のContentsフォルダを外し_テストは外さない()
+    {
+        var pr = Data(
+            new FileChange("/Contents/MVE/FS(Multi View Explorer).docx", null, ChangeType.Edit),
+            new FileChange("/Contents/ToolOption/.attachments/DS-130163/image001.png", null, ChangeType.Add));
+        var options = new ExportOptions { OutputFolder = _out, WritePrInfo = false };
+
+        var spec = await Create().ExportAsync(pr, Category.Spec, options, CancellationToken.None);
+        await Create().ExportAsync(pr, Category.Test, options, CancellationToken.None);
+
+        Assert.Equal([@"MVE\FS(Multi View Explorer).docx", @"ToolOption\.attachments\DS-130163\image001.png"], Files("仕様書"));
+        Assert.Equal("head:/Contents/MVE/FS(Multi View Explorer).docx", File.ReadAllText(Path.Combine(spec.Folder, "MVE", "FS(Multi View Explorer).docx")));
+        Assert.Equal([@"Contents\MVE\FS(Multi View Explorer).docx", @"Contents\ToolOption\.attachments\DS-130163\image001.png"], Files("デバッグ"));
+    }
+
+    [Fact]
     public async Task 仕様書は仕様書用の対象パターンで絞り込む()
     {
         var options = new ExportOptions { OutputFolder = _out, SpecPatterns = ["*.xlsx", "*.docx"], WritePrInfo = false };
