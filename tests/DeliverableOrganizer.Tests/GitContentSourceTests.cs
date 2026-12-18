@@ -145,6 +145,38 @@ public sealed class GitContentSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task GitLFSのポインタはgitから出さずAPIで実体を取得する()
+    {
+        byte[] pointer = Encoding.ASCII.GetBytes(
+            "version https://git-lfs.github.com/spec/v1\noid sha256:24beea258f56bee3f90fb32e93dc848cb1e601105ee55120abf7d1fa146f6e1b\nsize 616904\n");
+        string repo = Path.Combine(_root, "local");
+        string sha = CreateRepo(repo, "docs/a.docx", pointer);
+        var api = new FakeApi();
+        var source = Create(repo, api);
+
+        byte[] actual = await source.GetAsync(Pr, sha, "/docs/a.docx", CancellationToken.None);
+
+        Assert.Equal("api:/docs/a.docx", Encoding.UTF8.GetString(actual));
+        Assert.Equal(0, source.FromGit);
+        Assert.Equal(1, source.FromApi);
+    }
+
+    [Theory]
+    [InlineData("version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 1\n", true)]
+    [InlineData("version https://git-lfs.github.com/spec/v1", false)]
+    [InlineData("# version https://git-lfs.github.com/spec/v1\n", false)]
+    [InlineData("普通のテキスト\n", false)]
+    public void GitLFSのポインタか判定する(string content, bool expected) =>
+        Assert.Equal(expected, GitContentSource.IsLfsPointer(Encoding.UTF8.GetBytes(content)));
+
+    [Fact]
+    public void ポインタと同じ行で始まっても1024バイト以上ならポインタではない()
+    {
+        byte[] large = Encoding.ASCII.GetBytes("version https://git-lfs.github.com/spec/v1\n" + new string('x', 1024));
+        Assert.False(GitContentSource.IsLfsPointer(large));
+    }
+
+    [Fact]
     public async Task gitリポジトリかどうかを判定する()
     {
         string repo = Path.Combine(_root, "local");

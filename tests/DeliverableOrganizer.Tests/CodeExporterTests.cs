@@ -193,6 +193,7 @@ public sealed class CodeExporterTests : IDisposable
         Assert.Contains("path=%2Fsrc%2F%E6%97%A5%E6%9C%AC.cs", url);
         Assert.Contains("versionDescriptor.version=abc123&versionDescriptor.versionType=commit", url);
         Assert.Contains("$format=octetStream", url);
+        Assert.Contains("resolveLfs=true", url);
     }
 
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler

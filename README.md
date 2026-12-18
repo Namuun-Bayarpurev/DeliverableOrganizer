@@ -148,9 +148,10 @@ DeliverableOrganizer/
 ### 3. ファイル取得（C3）
 - [x] `IContentSource`
 - [x] `GitContentSource`：`git cat-file blob {SHA}:{path}` で取得。コミットが無ければ PR のリポジトリを指すリモート（origin 優先）から `git fetch {remote} {SHA}`（ソースの整理のみ対応）
+  - Git LFS のファイルは git にはポインタしかないため、ポインタ（`version https://git-lfs.github.com/spec/v1` で始まる 1024 バイト未満の内容）なら API で実体を取得する
   - 作業ツリー・ブランチ・HEAD は変更しない。SHA 指定なので、別のリポジトリを指定しても内容を取り違えない
   - 完了時に「ローカル git n 件、API m 件」をログに出す
-- [x] `ApiContentSource`：`items?path=…&versionDescriptor.version={SHA}&$format=octetStream`
+- [x] `ApiContentSource`：`items?path=…&versionDescriptor.version={SHA}&resolveLfs=true&$format=octetStream`（`resolveLfs=true` で Git LFS のファイルも実体を返す）
 - [x] git を優先し、失敗したら API で取得（git リポジトリでない・git がない場合は最初から API）
 - [x] 同時取得を 4 件までに制限（`Parallel.ForEachAsync`、`ExportOptions.MaxParallel`）
 

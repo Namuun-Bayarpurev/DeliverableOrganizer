@@ -95,14 +95,17 @@ public sealed class AzureDevOpsClient
         return commits;
     }
 
-    /// <summary>コミット時点のファイル内容（バイト列のまま。文字コード・改行は変換しない）。</summary>
+    /// <summary>
+    /// コミット時点のファイル内容（バイト列のまま。文字コード・改行は変換しない）。
+    /// Git LFS で管理しているファイルは、ポインタではなく実体を返す（resolveLfs=true）。
+    /// </summary>
     /// <param name="path">リポジトリ内パス（例: /src/a.cs）</param>
     /// <param name="commitSha">取得するコミットの SHA</param>
     internal async Task<byte[]> GetItemContentAsync(PrRef pr, string path, string commitSha, CancellationToken ct)
     {
         string url = $"{RepoUrl(pr)}/items?path={Uri.EscapeDataString(path)}"
             + $"&versionDescriptor.version={Uri.EscapeDataString(commitSha)}&versionDescriptor.versionType=commit"
-            + $"&$format=octetStream&download=true&api-version={ApiVersion}";
+            + $"&resolveLfs=true&$format=octetStream&download=true&api-version={ApiVersion}";
         using var response = await SendAsync(url, ct);
         return await response.Content.ReadAsByteArrayAsync(ct);
     }

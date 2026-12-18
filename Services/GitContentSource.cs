@@ -59,7 +59,9 @@ public sealed class GitContentSource(string repository, IContentSource fallback,
                 if (await EnsureCommitAsync(pr, commitSha, ct))
                 {
                     var result = await RunGitAsync(repository, ["cat-file", "blob", $"{commitSha}:{path.TrimStart('/')}"], TimeSpan.FromMinutes(1), ct);
-                    if (result.ExitCode == 0)
+
+                    // Git LFS のファイルは git にはポインタしかないので、実体を API で取得する
+                    if (result.ExitCode == 0 && !IsLfsPointer(result.Output))
                     {
                         Interlocked.Increment(ref _fromGit);
                         return result.Output;
@@ -79,6 +81,14 @@ public sealed class GitContentSource(string repository, IContentSource fallback,
         var content = await fallback.GetAsync(pr, commitSha, path, ct);
         Interlocked.Increment(ref _fromApi);
         return content;
+    }
+
+    /// <summary>Git LFS のポインタファイル（実体の代わりに git に入っている数行のテキスト）か。</summary>
+    /// <remarks>仕様（https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md）ではポインタは 1024 バイト未満で、この行から始まる。</remarks>
+    internal static bool IsLfsPointer(byte[] content)
+    {
+        ReadOnlySpan<byte> header = "version https://git-lfs.github.com/spec/v1\n"u8;
+        return content.Length < 1024 && content.AsSpan().StartsWith(header);
     }
 
     /// <summary>コミットがローカルにあるか確かめ、なければ fetch する。SHA ごとに 1 回だけ行う。</summary>
